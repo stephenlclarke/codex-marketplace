@@ -185,7 +185,7 @@ output "edge_audit_log_group" { value = aws_cloudwatch_log_group.edge.name }
 # Standard logging v2 selects metadata only: no paths, queries, cookies or headers.
 resource "aws_cloudwatch_log_group" "cloudfront" {
   provider          = aws.edge
-  name              = "/personal-marketplace/cloudfront"
+  name              = "personal-marketplace-cloudfront"
   retention_in_days = 90
   skip_destroy      = true
 }

@@ -24,6 +24,12 @@ resource "aws_iam_role_policy" "security_deploy" {
       },
       {
         Effect    = "Allow"
+        Action    = "cloudfront:AllowVendedLogDeliveryForResource"
+        Resource  = "arn:aws:cloudfront::426770175389:distribution/*"
+        Condition = { StringEquals = { "aws:ResourceTag/Project" = "personal-marketplace" } }
+      },
+      {
+        Effect    = "Allow"
         Action    = ["wafv2:CreateWebACL", "wafv2:Get*", "wafv2:List*", "wafv2:UpdateWebACL", "wafv2:DeleteWebACL", "wafv2:TagResource", "wafv2:UntagResource", "wafv2:CheckCapacity", "wafv2:PutLoggingConfiguration", "wafv2:DeleteLoggingConfiguration"]
         Resource  = "*"
         Condition = { StringEquals = { "aws:RequestedRegion" = "us-east-1" } }

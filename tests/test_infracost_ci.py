@@ -88,6 +88,14 @@ class CostTests(unittest.TestCase):
         self.assertEqual(len(output.getvalue().splitlines()), 1)
         self.assertIn('20%', summary.read_text())
 
+    def test_long_policy_report_keeps_actual_cost_in_the_annotation(self):
+        report = 'Policy advice ' * 400 + '\n**Monthly estimate increased by $10**\nNew monthly cost $17\nThis comment will be updated.'
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            cost.annotation(report)
+        self.assertIn('New monthly cost $17', output.getvalue())
+        self.assertIn('Before account credits', output.getvalue())
+        self.assertLess(len(output.getvalue()), 3500)
+
     def test_plan_json_never_printed_and_only_managed_changes_trigger(self):
         output = self.root / 'output'
         os.environ['GITHUB_OUTPUT'] = str(output)

@@ -1,8 +1,8 @@
 # Codex Marketplace
 
 <p>
-  <a href="LICENSE"><img alt="Platform licence: Apache 2.0" src="https://img.shields.io/github/license/stephenlclarke/codex-marketplace" /></a>
   <img align="left" hspace="20" src="assets/project-icon.png" width="200" alt="Codex Marketplace icon: the OpenAI knot in an open skill library" />
+  <a href="LICENSE"><img alt="Platform licence: Apache 2.0" src="https://img.shields.io/badge/licence-Apache%202.0-blue" /></a>
   <a href="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/validate.yml?query=branch%3Amain"><img alt="Marketplace checks" src="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/validate.yml/badge.svg?branch=main" /></a>
   <a href="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/server.yml?query=branch%3Amain"><img alt="MCP and Terraform" src="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/server.yml/badge.svg?branch=main" /></a>
   <a href="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/codeql.yml?query=branch%3Amain"><img alt="CodeQL" src="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/codeql.yml/badge.svg?branch=main" /></a>
@@ -24,9 +24,6 @@
   <a href="https://sonarcloud.io/summary/new_code?id=stephenlclarke_codex-marketplace"><img alt="Reliability Rating" src="https://sonarcloud.io/api/project_badges/measure?project=stephenlclarke_codex-marketplace&amp;metric=reliability_rating" /></a>
   <a href="https://sonarcloud.io/summary/new_code?id=stephenlclarke_codex-marketplace"><img alt="Vulnerabilities" src="https://sonarcloud.io/api/project_badges/measure?project=stephenlclarke_codex-marketplace&amp;metric=vulnerabilities" /></a>
   <a href="https://sonarcloud.io/summary/new_code?id=stephenlclarke_codex-marketplace"><img alt="Technical Debt" src="https://sonarcloud.io/api/project_badges/measure?project=stephenlclarke_codex-marketplace&amp;metric=sqale_index" /></a>
-</p>
-
-<p>
   <img alt="Repository visitors" src="https://visitor-badge.laobi.icu/badge?page_id=stephenlclarke.codex-marketplace" />
 </p>
 <br clear="left" />

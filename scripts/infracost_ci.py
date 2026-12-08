@@ -71,7 +71,13 @@ def ensure_binary(root: Path) -> Path:
 
 def annotation(message: str, *, path: str = "infra/main.tf", line: int = 1, warning: bool = False) -> None:
     """Escape workflow commands; vendor text is data, never another command."""
-    escaped = message[:60_000].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    # GitHub truncates annotation messages at about 4 KiB. Put actual cost
+    # changes first even when vendor policy advice makes its PR report long.
+    cost_section = re.search(r"(?s)\*\*Monthly estimate.*?(?=\nThere are also|\nThis comment|\Z)", message)
+    visible = message
+    if len(message) > 3000 and cost_section:
+        visible = cost_section[0][:2400] + "\n\nBefore account credits, tax and unmodelled usage. See the Infracost PR comment for the full report."
+    escaped = visible[:3000].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
     level = "warning" if warning else "notice"
     print(f"::{level} file={path},line={line},title=Infracost AWS cost estimate::{escaped}")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
