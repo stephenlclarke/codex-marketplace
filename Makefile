@@ -1,13 +1,16 @@
 .DEFAULT_GOAL := all
 
-.PHONY: all setup check release-check validate validate-pending native-contract native-contract-pending test security candidate install-smoke markdown commits release-plan new-skill
-
 COVERAGE_MINIMUM ?= 90
-VENV ?= .venv
-BOOTSTRAP_PYTHON ?= python3.14
-PYTHON ?= $(if $(wildcard $(VENV)/bin/python),$(VENV)/bin/python,$(BOOTSTRAP_PYTHON))
+CARGO ?= cargo
+LLVM_COV := $(CURDIR)/build/tools/llvm-cov-0.9.4/bin/cargo-llvm-cov
+CARGO_ZIGBUILD := $(CURDIR)/build/tools/zigbuild-0.24.1/bin/cargo-zigbuild
+CARGO_AUDIT := $(CURDIR)/build/tools/audit-0.23.0/bin/cargo-audit
+RIPSECRETS := $(CURDIR)/build/tools/ripsecrets-0.1.11/bin/ripsecrets
+MAINTAINER := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(CURDIR)/target)/debug/marketplace-maintainer
+export PATH := $(CURDIR)/build/tools/ruff-0.17.6:$(PATH)
+export CARGO_ZIGBUILD_CACHE_DIR := $(CURDIR)/build/cache/zigbuild
+export ZIG_GLOBAL_CACHE_DIR := $(CURDIR)/build/cache/zig
 CODEX ?= $(if $(wildcard node_modules/.bin/codex),$(CURDIR)/node_modules/.bin/codex,codex)
-DETECT_SECRETS ?= $(if $(wildcard $(VENV)/bin/detect-secrets),$(CURDIR)/$(VENV)/bin/detect-secrets,detect-secrets)
 
 override NEW_SKILL_NAME := $(value NAME)
 override NEW_SKILL_DESCRIPTION := $(value DESCRIPTION)
@@ -17,144 +20,125 @@ override NEW_SKILL_CATEGORY := $(value CATEGORY)
 override NEW_SKILL_CAPABILITY := $(value CAPABILITY)
 override NEW_SKILL_DEFAULT_PROMPT := $(value DEFAULT_PROMPT)
 export NEW_SKILL_NAME NEW_SKILL_DESCRIPTION NEW_SKILL_DISPLAY_NAME
-export NEW_SKILL_SHORT_DESCRIPTION NEW_SKILL_CATEGORY NEW_SKILL_CAPABILITY
-export NEW_SKILL_DEFAULT_PROMPT
+export NEW_SKILL_SHORT_DESCRIPTION NEW_SKILL_CATEGORY NEW_SKILL_CAPABILITY NEW_SKILL_DEFAULT_PROMPT
 
+override SUBMISSION_APP_ID := $(value APP_ID)
+override SUBMISSION_INSTALLATION_ID := $(value INSTALLATION_ID)
+override SUBMISSION_KEY_FILE := $(value KEY_FILE)
+export SUBMISSION_APP_ID SUBMISSION_INSTALLATION_ID SUBMISSION_KEY_FILE
+
+.PHONY: all setup ci-deps maintainer check release-check validate validate-pending native-contract native-contract-pending test security candidate install-smoke markdown commits release-plan new-skill
 all: check
-
-setup:
-	$(BOOTSTRAP_PYTHON) -m venv $(VENV)
-	$(VENV)/bin/python -m pip install --disable-pip-version-check -r requirements-ci.txt
+setup ci-deps:
 	npm ci --ignore-scripts
-
-check: validate-pending native-contract-pending test security candidate markdown
-
-release-check: validate native-contract test security install-smoke markdown
-
-validate:
-	$(PYTHON) scripts/validate.py
-
-validate-pending:
-	$(PYTHON) scripts/validate.py --allow-pending-publish
-
-native-contract:
-	$(PYTHON) scripts/validate_plugin_contract.py
-
-native-contract-pending:
-	$(PYTHON) scripts/validate_plugin_contract.py --allow-pending-publish
-
+	$(CARGO) fetch --locked
+	$(MAKE) maintainer
+	"$(MAINTAINER)" install-ruff
+maintainer:
+	$(CARGO) build --locked -p marketplace-maintainer
+check: server-check validate-pending native-contract-pending security candidate markdown
+release-check: server-check validate native-contract security install-smoke markdown
+validate native-contract: maintainer
+	"$(MAINTAINER)" validate
+validate-pending native-contract-pending: maintainer
+	"$(MAINTAINER)" validate --allow-pending-publish
 test:
-	COVERAGE_FILE="$(CURDIR)/.coverage" $(PYTHON) -m coverage erase
-	COVERAGE_ACTIVE=1 COVERAGE_FILE="$(CURDIR)/.coverage" $(PYTHON) -m coverage run --parallel-mode --branch --source=scripts,mcp_server -m unittest discover -s tests -v
-	COVERAGE_FILE="$(CURDIR)/.coverage" $(PYTHON) -m coverage combine
-	COVERAGE_FILE="$(CURDIR)/.coverage" $(PYTHON) -m coverage report --fail-under=$(COVERAGE_MINIMUM)
-
-security: dependency-audit
-	$(PYTHON) scripts/check_secrets.py --scanner "$(DETECT_SECRETS)"
-
-candidate:
-	$(PYTHON) scripts/candidate_check.py --codex "$(CODEX)"
-
-install-smoke:
-	$(PYTHON) scripts/install_smoke_test.py --codex "$(CODEX)"
-
+	$(CARGO) test --locked --workspace --all-targets
+security: dependency-audit $(RIPSECRETS) maintainer
+	"$(MAINTAINER)" secret-check
+candidate: maintainer
+	"$(MAINTAINER)" candidate --codex "$(CODEX)"
+install-smoke: maintainer
+	"$(MAINTAINER)" install-smoke --codex "$(CODEX)"
 markdown:
 	npx --no-install markdownlint-cli2
+commits: maintainer
+	"$(MAINTAINER)" commits "$(BASE)" "$(HEAD)"
+release-plan: maintainer
+	"$(MAINTAINER)" release-plan "$(BASE)" "$(HEAD)"
+new-skill: maintainer
+	"$(MAINTAINER)" new-skill
 
-commits:
-	@test -n "$(BASE)" && test -n "$(HEAD)" || (echo "Usage: make commits BASE=<base-sha> HEAD=<head-sha>"; exit 2)
-	$(PYTHON) scripts/check_conventional_commits.py "$(BASE)" "$(HEAD)"
-
-release-plan:
-	@test -n "$(BASE)" && test -n "$(HEAD)" || (echo "Usage: make release-plan BASE=<base-sha> HEAD=<head-sha>"; exit 2)
-	$(PYTHON) scripts/prepare_release.py "$(BASE)" "$(HEAD)"
-
-new-skill:
-	$(PYTHON) scripts/new_skill.py
-
-.PHONY: server-setup server-check catalogue infra-check infra-plan
-
+.PHONY: server-setup server-check catalogue deployment-catalogue infra-check infra-plan infra-init infra-apply aws-deploy aws-verify
 server-setup:
-	$(PYTHON) -m pip install --require-hashes -r requirements-server.txt
-
-server-check:
-	$(PYTHON) -m unittest discover -s tests -p test_mcp_server.py -v
-
-catalogue:
-	$(PYTHON) scripts/build_catalogue.py --output build/catalogue.json
-
-infra-check:
-	terraform -chdir=infra fmt -check -recursive
-	terraform -chdir=infra init -backend=false -input=false
-	terraform -chdir=infra validate
-
-infra-plan:
+	$(CARGO) fetch --locked
+server-check: $(LLVM_COV)
+	$(CARGO) fmt --all -- --check
 	mkdir -p build
-	terraform -chdir=infra plan -out=../build/infra.tfplan
-
-.PHONY: deployment-catalogue
-deployment-catalogue:
-	$(PYTHON) scripts/build_deployment.py
-
-.PHONY: ci-deps infra-init infra-apply aws-deploy bootstrap-init bootstrap-plan bootstrap-apply workflow-lint
-
-ci-deps:
-	$(PYTHON) -m pip install --disable-pip-version-check -r requirements-ci.txt
-	npm ci --ignore-scripts
-
+	$(CARGO) clippy --locked --workspace --all-targets --message-format=json -- -D warnings > build/clippy.json
+	PATH="$(dir $(LLVM_COV)):$$PATH" $(CARGO) llvm-cov --locked --workspace --all-targets --lcov --output-path build/rust.lcov --fail-under-lines $(COVERAGE_MINIMUM)
+catalogue: maintainer
+	"$(MAINTAINER)" catalogue --output build/catalogue.json
+deployment-catalogue: maintainer
+	"$(MAINTAINER)" deployment-catalogue
+infra-check: deployment-catalogue
+	$(MAKE) server-package
+	terraform -chdir=infra fmt -check -recursive
+	TF_DATA_DIR="$(CURDIR)/build/terraform-check" terraform -chdir=infra init -backend=false -input=false
+	TF_DATA_DIR="$(CURDIR)/build/terraform-check" terraform -chdir=infra validate
 infra-init:
 	terraform -chdir=infra init -input=false -backend-config=backend.hcl
-
+infra-plan: maintainer
+	mkdir -p build
+	terraform -chdir=infra plan -out=../build/infra.tfplan
+	"$(MAINTAINER)" plan-summary
 infra-apply:
 	terraform -chdir=infra apply -input=false ../build/infra.tfplan
+aws-deploy: catalogue
+	$(MAKE) server-package infra-init
+	"$(MAINTAINER)" deploy
+aws-verify: maintainer
+	"$(MAINTAINER)" aws-verify
 
-aws-deploy: catalogue infra-init infra-plan infra-apply
-
+.PHONY: bootstrap-init bootstrap-plan bootstrap-apply workflow-lint release-prepare release-publish pr-check rollback-reference
 bootstrap-init:
 	terraform -chdir=infra/bootstrap init -input=false
-
 bootstrap-plan:
 	mkdir -p build
 	terraform -chdir=infra/bootstrap plan -out=../../build/bootstrap.tfplan
-
 bootstrap-apply:
 	terraform -chdir=infra/bootstrap apply -input=false ../../build/bootstrap.tfplan
-
 workflow-lint:
 	actionlint
+release-prepare: maintainer
+	"$(MAINTAINER)" release-prepare
+release-publish: maintainer
+	"$(MAINTAINER)" release-publish
+pr-check: maintainer
+	"$(MAINTAINER)" pr-check
+rollback-reference: maintainer
+	"$(MAINTAINER)" rollback-reference
 
-.PHONY: release-prepare release-publish aws-verify
-release-prepare:
-	bash scripts/prepare_marketplace_release.sh
-
-release-publish:
-	bash scripts/publish_marketplace_release.sh
-
-aws-verify:
-	$(PYTHON) scripts/verify_deployment.py
-
-.PHONY: infra-migrate
-infra-migrate:
-	terraform -chdir=infra init -migrate-state -force-copy -input=false -backend-config=backend.hcl
-
-.PHONY: pr-check rollback-reference
-pr-check:
-	bash scripts/check_pull_request.sh
-
-rollback-reference:
-	bash scripts/rollback_reference.sh
-
-.PHONY: dependency-audit
-dependency-audit:
-	$(PYTHON) -m pip_audit --disable-pip --require-hashes --cache-dir build/pip-audit-cache -r requirements-server.txt
+.PHONY: dependency-audit dependency-lock coverage-report rust-audit server-build server-package submission-app-store cost-pr cost-baseline rollback-cleanup
+dependency-audit: rust-audit
 	npm audit --audit-level=high
-
-.PHONY: dependency-lock coverage-report
-
 dependency-lock:
-	uv --system-certs pip compile requirements-server.in --generate-hashes --universal --quiet --output-file requirements-server.txt
-	uv --system-certs pip compile requirements-ci.in --generate-hashes --universal --quiet --output-file requirements-ci.txt
-
+	$(CARGO) generate-lockfile
 coverage-report:
-	mkdir -p build
-	$(PYTHON) -m coverage xml -o build/coverage.xml
+	@test -f build/rust.lcov
+$(LLVM_COV):
+	$(CARGO) install --locked --root $(CURDIR)/build/tools/llvm-cov-0.9.4 cargo-llvm-cov --version 0.9.4
+$(CARGO_AUDIT):
+	$(CARGO) install --locked --root $(CURDIR)/build/tools/audit-0.23.0 cargo-audit --version 0.23.0
+$(CARGO_ZIGBUILD):
+	$(CARGO) install --locked --root $(CURDIR)/build/tools/zigbuild-0.24.1 cargo-zigbuild --version 0.24.1
+$(RIPSECRETS):
+	$(CARGO) install --locked --root $(CURDIR)/build/tools/ripsecrets-0.1.11 ripsecrets --version 0.1.11
+server-build: $(CARGO_ZIGBUILD) maintainer
+	"$(MAINTAINER)" install-zig
+	PATH="$(dir $(CARGO_ZIGBUILD)):$(CURDIR)/build/tools/zig-0.17.1:$$PATH" $(CARGO) zigbuild --locked --release --target aarch64-unknown-linux-musl -p marketplace --bin marketplace
+server-package: server-build
+	rm -rf build/server
+	mkdir -p build/server
+	cp $${CARGO_TARGET_DIR:-target}/aarch64-unknown-linux-musl/release/marketplace build/server/bootstrap
+	cp build/catalogue.json build/server/
+rust-audit: $(CARGO_AUDIT)
+	PATH="$(dir $(CARGO_AUDIT)):$$PATH" $(CARGO) audit --deny warnings
+submission-app-store: maintainer
+	"$(MAINTAINER)" submission-app-store
+cost-pr: maintainer
+	"$(MAINTAINER)" cost-pr
+cost-baseline: maintainer
+	"$(MAINTAINER)" cost-baseline
+rollback-cleanup: maintainer
+	"$(MAINTAINER)" rollback-artifacts --previous-key "$(PREVIOUS_KEY)" $(if $(filter true,$(APPLY)),--apply,)

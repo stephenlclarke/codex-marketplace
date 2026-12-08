@@ -1,33 +1,51 @@
 # Service Security
 
-The MCP service is a personal, authenticated, read-only catalogue at `https://mcp.xyzzy.engineering/mcp`. Its two tools list published skills and return one skill's instructions. It has no shell tool, GitHub write identity, scheduler or Bedrock permission. Repository instructions returned by a tool remain data; they do not grant authority to run them.
+The service is a stateless Rust MCP catalogue with three read tools (`help`, `list_skills`, `get_skill`) and a separately authorised proposal tool (`submit_skill`). It has no shell, scheduler or Bedrock permission. Skill lookup uses an immutable in-memory map and never converts a caller's identifier into a path or URL. The project's Rust source forbids unsafe code.
 
-## Endpoint and host
+## Identity and permission
 
-Caddy accepts TLS 1.2 and 1.3, redirects HTTP to HTTPS and renews its public certificate. Responses set HSTS for this hostname, `nosniff`, `no-referrer` and `no-store`. Both Caddy and the MCP transport limit request bodies to 64 KiB. The service checks host and origin headers. Tests cover invalid credentials, origin and host rejection, oversized bodies, path-like identifiers and real tool calls.
+Cognito Essentials provides individual browser sign-in and WebAuthn passkeys with device user verification required. Only the owner can create accounts and assign the `marketplace-readers` group. Email OTP supports initial enrolment and recovery. The pool does not accept public sign-up. Passkey sign-in is preferred; it is not a claim that email recovery has the same phishing resistance.
 
-Every route except the content-free health check and public `connect.codex` bootstrap instructions requires a random bearer token. Token comparison uses a constant-time function. The token is generated on the instance, retained in a root-readable environment file and never written to Terraform state, GitHub or bootstrap logs. The service runs on loopback under an unprivileged system account with systemd filesystem restrictions. Only ports 80 and 443 have inbound rules. Administration uses Session Manager; SSH and port 8000 are closed. IMDSv2 is mandatory and the root disk is encrypted.
+OAuth uses authorization-code flow with PKCE and exact registered callbacks. The service accepts only RS256 access tokens with a valid Cognito signature, the configured issuer, this MCP resource as audience, an approved client ID, the read scope, an authorised reader group and a valid lifetime. ID tokens, other audiences, other clients and unsigned or altered tokens are rejected. No shared-token fallback remains.
+
+Access tokens last five minutes; refresh tokens last one day. A revoked user can retain access with an existing token until its expiry plus up to 30 seconds of clock allowance. The signing-key client uses verified HTTPS, disables redirects, limits response size and refreshes the trusted key cache every five minutes. An unavailable or stale key cache fails closed. Unrecognised key IDs do not cause a network fetch per request.
+
+## Audit trail
+
+The Rust service records JSON audit events for HTTP requests, authenticated protocol requests and tool outcomes. Events include time, a server-generated request ID, verified user subject and username, OAuth client ID, source IP, route, operation, status and duration. Rejected callers have no asserted identity. Forwarded usernames and unverified JWT claims are never used as proof of identity.
+
+Credentials, cookies, query strings, request arguments, skill instructions and returned skill text are not logged. API Gateway records transport outcomes separately. The Lambda adapter accepts only the configured API/account context and a valid private origin value. It derives the request ID from the gateway context and ignores caller-supplied identities. Forwarded-address parsing takes the last viewer address before the independently supplied gateway peer.
+
+A request is accepted only after its initial audit event can be written; failure returns a retry response. Lambda delivers application output to a private CloudWatch group with 90-day retention. The runtime can append but cannot delete that group or change its retention. API Gateway and edge logs provide separate boundary evidence. The audit trail depends on AWS delivery and is an operational record, not a guarantee of lossless compliance archiving.
+
+## Edge and resource protection
+
+CloudFront fronts the public hostname, with AWS WAF IP rate limiting and reputation protection. HTTPS connects it to API Gateway's regional custom domain. The default execute-api endpoint is disabled. The Lambda adapter requires the random private origin value before processing a request. API Gateway validates JWTs on `/mcp`; the service separately applies its full reader and submitter checks. The stack has no public EC2 instance, SSH port or host administration channel.
+
+CloudFront and WAF use standard usage-based pricing. AWS Free account plans cannot use CloudFront flat-rate subscriptions, including the plan named Free. Deployment cannot create or approve a pricing-plan subscription or upgrade the AWS account. CloudFront provides always-on DDoS protection; WAF rate and request rules add controls, without a guarantee against every attack. WAF logs and sampled data substitute credentials and request bodies. CloudFront standard logging v2 records only selected connection and outcome fields. Neither edge log includes request paths or query values. Both private CloudWatch groups retain records for 90 days. [AWS account-plan restrictions](https://docs.aws.amazon.com/PricingPlanManager/latest/UserGuide/plans.html).
+
+WAF limits each source IP to 1,200 requests per five minutes. API Gateway also enforces a service-wide five requests per second with a burst of ten. Within each warm runtime, the application limits an IP to 600 requests per minute, a verified user to 120 per minute, concurrent requests to 16 and request bodies to 3 MiB to support bounded image uploads. Submissions have a separate three-per-minute user limit and one active proposal writer per runtime. Limiter storage is bounded. Overload returns a retry response. Request reads and handlers have time limits. These limits protect availability and do not replace edge protection.
+
+## Transport and host
+
+CloudFront and API Gateway use modern TLS policies. HSTS, `nosniff`, `no-referrer`, `no-store` and the MCP resource challenge apply at the edge, including authentication errors. The ARM64 Lambda package contains the Rust executable and validated catalogue. It has no compiler, interpreter or package manager. Lambda owns the underlying host. Background key refresh is also checked before warm invocations because the execution environment can freeze between requests.
 
 ## Supply chain and deployment
 
-Python service and check dependencies have pinned versions and hashes. The official Caddy archive has a pinned release and SHA-256. Actions and Terraform providers are pinned and locked. `make security` runs Python and npm vulnerability audits and a source secret scan. The marketplace validation workflow repeats daily. GitHub secret scanning, push protection, Dependabot alerts and CodeQL are enabled.
+Cargo dependencies are locked and audited. Clippy treats warnings as errors; the protocol, identity, audit-redaction and resource-limit tests run in CI. Maintainer tooling is Rust. Node.js supports repository formatting and the isolated package check. Dependencies are locked and audited. CodeQL checks Rust and Actions; Sonar imports measured workspace Rust coverage and Clippy results. Actions and Terraform providers are pinned. Secret scanning and push protection are enabled.
 
-Terraform state is stored in an encrypted, versioned private S3 bucket with state locking. Artifacts are in a separate private bucket. GitHub deployment uses OIDC scoped to the repository's `aws-deploy` environment, which accepts only `main`. The deploy role cannot edit IAM policies or its own identity. Porkbun credentials are encrypted repository Actions secrets and are not installed on EC2. Changes to `main` and its workflows must come from a trusted maintainer.
+Terraform state and service artifacts use separate encrypted private S3 buckets with HTTPS-only access and access logging. The private origin header is stored in that protected state and the Lambda configuration. User credentials and OAuth refresh tokens are not stored there. Porkbun credentials and the owner email are protected GitHub deployment secrets, not supplied to the runtime.
 
-The endpoint is intended for personal use. The current bearer token is shared by its authorised clients. Replace this with per-user authentication before granting access to other users. Replacing the instance rotates the token. Do not send credentials in URLs or store them in tracked client configuration.
+Publishing and deployment require the immutable owner actor ID and protected `main` environments. GitHub OIDC trust includes the immutable repository ID. The deployment role manages the named runtime role and the application's infrastructure, but cannot edit its own IAM identity or policies. Anyone allowed to change trusted deployment source must be trusted with that authority. The runtime appends audit records. Submission permission optionally adds access to its one App SecureString parameter. App credentials are fetched with execution-role credentials directly into memory, outside Terraform state.
 
-## Verification and network limits
+The public GitHub repository contains the published skill text. Authentication controls this service's access and audit trail; it does not make public source confidential or revoke text a client already holds.
 
-`make aws-verify` verifies the running services, the origin certificate, real authenticated MCP calls, public health headers and rejection of unauthenticated requests. The token stays on the instance during those checks. Code review and a running EC2 state alone do not pass this check.
+## Submission boundary
 
-This Mac's managed Cisco network intercepts HTTPS. A certificate observed from the Mac can therefore be the network's certificate rather than Caddy's origin certificate. The deployment check inspects the origin from AWS as well. The same network rejects signed ranged S3 reads, so hosting plans and applies run through GitHub Actions. Do not disable TLS verification or create a second Terraform state to bypass either condition.
+The server checks the current submitter allowlist on protected `main` on every submission. Removing a grant blocks subsequent writes even with an otherwise valid reader token. A reader cannot supply their identity or bypass the allowlist. The dedicated GitHub App requests only contents and PR write access for this repository. No owner PAT is installed. Branch protection must prevent the App from updating or merging `main` and must keep owner-only merge authority.
 
-Amazon Linux and Caddy upgrades remain reviewed infrastructure changes. The Python and npm audit does not inspect the operating system or the standalone Caddy binary. Use the latest approved AMI and review Caddy releases when updating those components.
+The tool accepts bounded fields and generates fixed paths under one validated skill name. It cannot edit workflows, generated manifests or arbitrary paths. It includes a full skill licence and optional separate icon terms. Explicit acknowledgements cover public content and contribution rights. Obvious credential patterns are rejected before Git writes; CI's independent secret scan and owner review remain necessary. Automated checks cannot prove that arbitrary text contains no personal or confidential information.
 
-## Who may add a skill
+Image fetches use HTTPS on port 443, reject credentials and redirects, validate every resolved address and pin those addresses for the request. Local, private, link-local, metadata, multicast and special-purpose addresses are rejected. Images have bounded download size, dimensions and decode memory; supported raster formats are re-encoded as metadata-free PNG. The gallery inserts text as text and isolates image content; it has no direct network or credential access.
 
-The MCP protocol exposes no add, submit or publish tool. Its runtime role has no GitHub write permission. A bearer token therefore grants catalogue access only.
-
-The only current repository collaborator is `stephenlclarke`. `CODEOWNERS` assigns review to that owner. The active `main` ruleset requires a code-owner approval and passing checks for other contributors, while retaining the repository administrator's explicit bypass. Main and release history reject ordinary deletion and force pushes; skill tags and release markers reject ordinary updates and deletion. The owner remains able to administer the repository.
-
-Release and deployment workflows also require the authenticated GitHub actor to be `stephenlclarke`. This check uses the platform identity, not the changeable author name in a commit. Public pull requests cannot publish a skill. The future invited-user/passkey design is in [Next Steps](ROADMAP.md).
+There is one shared marketplace backed by this public repository. Registration and submission instructions warn against personal details, credentials and confidential material. The platform uses Apache 2.0; separately submitted skills retain their explicitly supplied licences and notices.
