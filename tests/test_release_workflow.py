@@ -16,7 +16,10 @@ class ReleaseWorkflowTests(unittest.TestCase):
         for job in workflow["jobs"].values():
             self.assertEqual(job["environment"], "marketplace-release")
             self.assertEqual(job["if"], "github.ref == 'refs/heads/main' && github.actor_id == '22142777'")
-            self.assertNotIn("RELEASE_APP_PRIVATE_KEY", path.read_text())
+            identity=next(step for step in job["steps"] if step.get("id")=="release-app")
+            self.assertEqual(identity["if"],"vars.RELEASE_APP_ID != ''")
+            self.assertEqual(identity["with"]["permission-contents"],"write")
+            self.assertNotIn("permission-pull-requests",identity["with"])
 
     def test_pull_request_checks_do_not_use_the_release_environment(self) -> None:
         path = ROOT / ".github/workflows/validate.yml"

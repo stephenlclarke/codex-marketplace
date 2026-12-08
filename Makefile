@@ -3,6 +3,10 @@
 .PHONY: all setup check release-check validate validate-pending native-contract native-contract-pending test security candidate install-smoke markdown commits release-plan new-skill
 
 COVERAGE_MINIMUM ?= 90
+CARGO ?= cargo
+LLVM_COV := $(CURDIR)/build/tools/llvm-cov-0.9.4/bin/cargo-llvm-cov
+CARGO_ZIGBUILD := $(CURDIR)/build/tools/zigbuild-0.24.1/bin/cargo-zigbuild
+CARGO_AUDIT := $(CURDIR)/build/tools/audit-0.23.0/bin/cargo-audit
 VENV ?= .venv
 BOOTSTRAP_PYTHON ?= python3.14
 PYTHON ?= $(if $(wildcard $(VENV)/bin/python),$(VENV)/bin/python,$(BOOTSTRAP_PYTHON))
@@ -166,11 +170,6 @@ coverage-report:
 	mkdir -p build
 	$(PYTHON) -m coverage xml -o build/coverage.xml
 	@test -f build/rust.lcov
-
-CARGO ?= cargo
-LLVM_COV := $(CURDIR)/build/tools/llvm-cov-0.9.4/bin/cargo-llvm-cov
-CARGO_ZIGBUILD := $(CURDIR)/build/tools/zigbuild-0.24.1/bin/cargo-zigbuild
-CARGO_AUDIT := $(CURDIR)/build/tools/audit-0.23.0/bin/cargo-audit
 
 .PHONY: server-build server-package rust-audit
 
