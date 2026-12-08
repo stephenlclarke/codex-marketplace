@@ -1,6 +1,6 @@
 # Project Icon
 
-The selected design is proposal C, the OpenAI library. `assets/project-icon.png` is the standalone README asset. `assets/icon-concepts.png` records the four revised proposals shown to the owner. The owner selected C on 8 December 2026.
+The selected design is proposal C, the OpenAI library. `assets/project-icon.png` is the standalone README asset. The owner selected C on 8 December 2026.
 
 Created with the built-in image-generation tool. The selected image combines a recognisable OpenAI/ChatGPT knot with an open book, mint lower pages and an orange bookmark on a navy rounded tile. This is artwork for an independent project, not an official OpenAI product mark.
 
