@@ -84,6 +84,9 @@ infra-plan: maintainer
 	"$(MAINTAINER)" plan-summary
 infra-apply:
 	terraform -chdir=infra apply -input=false ../build/infra.tfplan
+.PHONY: infra-recover-user-pool
+infra-recover-user-pool:
+	terraform -chdir=infra untaint aws_cognito_user_pool.users
 aws-deploy: catalogue
 	$(MAKE) server-package infra-init
 	"$(MAINTAINER)" deploy
