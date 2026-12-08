@@ -31,7 +31,7 @@ resource "porkbun_dns_record" "mcp" {
   content    = aws_cloudfront_distribution.mcp.domain_name
   ttl        = 600
   notes      = "Managed by personal marketplace Terraform"
-  depends_on = [aws_pricingplanmanager_subscription.edge]
+  depends_on = [aws_wafv2_web_acl_logging_configuration.edge, aws_cloudwatch_log_delivery.cloudfront]
 }
 resource "aws_vpc_security_group_ingress_rule" "https" {
   security_group_id = aws_security_group.server.id

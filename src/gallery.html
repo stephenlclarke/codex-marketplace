@@ -122,6 +122,7 @@
       overflow-wrap: anywhere;
     }
     #status {
+      display: block;
       min-height: 24px;
     }
     details {
@@ -164,9 +165,9 @@
     placeholder="Search names or descriptions"
     autocomplete="off"
   />
-  <p id="status" class="muted" role="status" aria-live="polite">
+  <output id="status" class="muted" aria-live="polite">
     Connecting through your MCP client…
-  </p>
+  </output>
   <main id="grid" aria-label="Published skills"></main>
   <section id="detail" hidden aria-label="Selected skill"></section>
   <script>

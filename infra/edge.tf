@@ -48,6 +48,23 @@ resource "aws_wafv2_web_acl" "edge" {
   default_action {
     allow {}
   }
+  data_protection_config {
+    data_protection {
+      action = "SUBSTITUTION"
+      field {
+        field_type = "SINGLE_HEADER"
+        field_keys = ["authorization", "cookie", "proxy-authorization", "x-api-key", "x-marketplace-origin"]
+      }
+    }
+    data_protection {
+      action = "SUBSTITUTION"
+      field { field_type = "QUERY_STRING" }
+    }
+    data_protection {
+      action = "SUBSTITUTION"
+      field { field_type = "BODY" }
+    }
+  }
   rule {
     name     = "ip-rate-limit"
     priority = 1
@@ -103,7 +120,7 @@ resource "aws_cloudfront_distribution" "mcp" {
   provider        = aws.edge
   enabled         = true
   is_ipv6_enabled = true
-  comment         = "Authenticated marketplace MCP with free-plan edge protection"
+  comment         = "Authenticated marketplace MCP with metered edge protection"
   aliases         = [local.hostname]
   http_version    = "http2and3"
   price_class     = "PriceClass_All"
@@ -142,13 +159,58 @@ resource "aws_cloudfront_distribution" "mcp" {
   }
   depends_on = [porkbun_dns_record.origin]
 }
-resource "aws_pricingplanmanager_subscription" "edge" {
-  provider      = aws.edge
-  plan_family   = "CloudFront"
-  plan_tier     = "FREE"
-  approval_mode = "MANUAL"
-  resource_arns = [aws_cloudfront_distribution.mcp.arn, aws_wafv2_web_acl.edge.arn]
-  lifecycle { prevent_destroy = true }
-}
 output "edge_distribution_id" { value = aws_cloudfront_distribution.mcp.id }
-output "edge_plan_arn" { value = aws_pricingplanmanager_subscription.edge.arn }
+
+# The AWS Free account plan cannot subscribe to flat-rate plans, including FREE.
+# Standard usage-based CloudFront/WAF uses eligible account credits without upgrading.
+resource "aws_cloudwatch_log_group" "edge" {
+  provider          = aws.edge
+  name              = "aws-waf-logs-personal-marketplace"
+  retention_in_days = 90
+  skip_destroy      = true
+}
+resource "aws_wafv2_web_acl_logging_configuration" "edge" {
+  provider                = aws.edge
+  resource_arn            = aws_wafv2_web_acl.edge.arn
+  log_destination_configs = [aws_cloudwatch_log_group.edge.arn]
+  redacted_fields {
+    uri_path {}
+  }
+  redacted_fields {
+    query_string {}
+  }
+}
+output "edge_audit_log_group" { value = aws_cloudwatch_log_group.edge.name }
+
+# Standard logging v2 selects metadata only: no paths, queries, cookies or headers.
+resource "aws_cloudwatch_log_group" "cloudfront" {
+  provider          = aws.edge
+  name              = "/personal-marketplace/cloudfront"
+  retention_in_days = 90
+  skip_destroy      = true
+}
+resource "aws_cloudwatch_log_delivery_source" "cloudfront" {
+  provider     = aws.edge
+  name         = "personal-marketplace-cloudfront"
+  log_type     = "ACCESS_LOGS"
+  resource_arn = aws_cloudfront_distribution.mcp.arn
+}
+resource "aws_cloudwatch_log_delivery_destination" "cloudfront" {
+  provider      = aws.edge
+  name          = "personal-marketplace-cloudfront"
+  output_format = "json"
+  delivery_destination_configuration {
+    destination_resource_arn = aws_cloudwatch_log_group.cloudfront.arn
+  }
+}
+resource "aws_cloudwatch_log_delivery" "cloudfront" {
+  provider                 = aws.edge
+  delivery_source_name     = aws_cloudwatch_log_delivery_source.cloudfront.name
+  delivery_destination_arn = aws_cloudwatch_log_delivery_destination.cloudfront.arn
+  record_fields = [
+    "date", "time", "c-ip", "cs-method", "sc-status", "cs-protocol",
+    "time-taken", "x-edge-request-id", "x-edge-result-type",
+    "x-edge-response-result-type", "ssl-protocol", "ssl-cipher"
+  ]
+}
+output "cloudfront_audit_log_group" { value = aws_cloudwatch_log_group.cloudfront.name }

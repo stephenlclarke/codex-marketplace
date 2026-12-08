@@ -1,0 +1,38 @@
+name: AWS PR cost analysis
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: ['infra/**']
+permissions:
+  contents: read
+concurrency:
+  group: infracost-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  infracost:
+    if: github.actor_id == '22142777' && github.event.pull_request.head.repo.id == 1488444792 && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Estimate AWS changes and annotate this PR
+        working-directory: head
+        env:
+          COST_BASE_PATH: ${{ github.workspace }}/base
+          COST_HEAD_PATH: ${{ github.workspace }}/head
+          INFRACOST_CLI_AUTHENTICATION_TOKEN: ${{ secrets.INFRACOST_CLI_AUTHENTICATION_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: make cost-pr PYTHON=python3

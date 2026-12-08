@@ -24,7 +24,7 @@ resource "aws_iam_role_policy" "security_deploy" {
       },
       {
         Effect    = "Allow"
-        Action    = ["wafv2:CreateWebACL", "wafv2:Get*", "wafv2:List*", "wafv2:UpdateWebACL", "wafv2:DeleteWebACL", "wafv2:TagResource", "wafv2:UntagResource", "wafv2:CheckCapacity"]
+        Action    = ["wafv2:CreateWebACL", "wafv2:Get*", "wafv2:List*", "wafv2:UpdateWebACL", "wafv2:DeleteWebACL", "wafv2:TagResource", "wafv2:UntagResource", "wafv2:CheckCapacity", "wafv2:PutLoggingConfiguration", "wafv2:DeleteLoggingConfiguration"]
         Resource  = "*"
         Condition = { StringEquals = { "aws:RequestedRegion" = "us-east-1" } }
       },
@@ -35,20 +35,27 @@ resource "aws_iam_role_policy" "security_deploy" {
         Condition = { StringEquals = { "aws:RequestedRegion" = "us-east-1" } }
       },
       {
-        Effect   = "Allow"
-        Action   = ["pricingplanmanager:CreateSubscription", "pricingplanmanager:GetSubscription", "pricingplanmanager:ListSubscriptions"]
-        Resource = "*"
-      },
-      {
         Effect   = "Deny"
-        Action   = ["pricingplanmanager:ApprovePaidSubscription", "pricingplanmanager:UpdateSubscription", "pricingplanmanager:CancelSubscription"]
+        Action   = ["pricingplanmanager:CreateSubscription", "pricingplanmanager:ApprovePaidSubscription", "pricingplanmanager:UpdateSubscription", "pricingplanmanager:CancelSubscription", "freetier:UpgradeAccountPlan"]
         Resource = "*"
       },
       {
         Effect    = "Allow"
         Action    = ["logs:CreateLogGroup", "logs:DescribeLogGroups", "logs:ListTagsForResource", "logs:ListTagsLogGroup", "logs:PutRetentionPolicy", "logs:TagResource", "logs:UntagResource"]
         Resource  = "*"
-        Condition = { StringEquals = { "aws:RequestedRegion" = "eu-north-1" } }
+        Condition = { StringEquals = { "aws:RequestedRegion" = ["eu-north-1", "us-east-1"] } }
+      },
+      {
+        Effect    = "Allow"
+        Action    = ["logs:CreateLogDelivery", "logs:DeleteLogDelivery", "logs:GetLogDelivery", "logs:ListLogDeliveries", "logs:PutResourcePolicy", "logs:DescribeResourcePolicies", "logs:DescribeLogStreams", "logs:UpdateLogDelivery", "logs:PutDeliverySource", "logs:GetDeliverySource", "logs:DeleteDeliverySource", "logs:PutDeliveryDestination", "logs:GetDeliveryDestination", "logs:DeleteDeliveryDestination", "logs:CreateDelivery", "logs:GetDelivery", "logs:DeleteDelivery", "logs:UpdateDeliveryConfiguration", "logs:DescribeDeliveries", "logs:DescribeDeliverySources", "logs:DescribeDeliveryDestinations"]
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:RequestedRegion" = "us-east-1" } }
+      },
+      {
+        Effect    = "Allow"
+        Action    = "iam:CreateServiceLinkedRole"
+        Resource  = "arn:aws:iam::426770175389:role/aws-service-role/wafv2.amazonaws.com/AWSServiceRoleForWAFV2Logging"
+        Condition = { StringEquals = { "iam:AWSServiceName" = "wafv2.amazonaws.com" } }
       },
       {
         Effect   = "Allow"

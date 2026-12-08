@@ -99,6 +99,7 @@ infra-check: deployment-catalogue
 infra-plan:
 	mkdir -p build
 	terraform -chdir=infra plan -out=../build/infra.tfplan
+	$(PYTHON) scripts/infracost_ci.py plan-summary
 
 .PHONY: deployment-catalogue
 deployment-catalogue:
@@ -201,3 +202,10 @@ export SUBMISSION_APP_ID SUBMISSION_INSTALLATION_ID SUBMISSION_KEY_FILE
 .PHONY: submission-app-store
 submission-app-store:
 	$(PYTHON) scripts/configure_submissions.py
+
+.PHONY: cost-pr cost-baseline
+cost-pr:
+	$(PYTHON) scripts/infracost_ci.py pr
+
+cost-baseline:
+	$(PYTHON) scripts/infracost_ci.py baseline

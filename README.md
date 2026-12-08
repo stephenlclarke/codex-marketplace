@@ -9,6 +9,7 @@
   <a href="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/prepare-release.yml?query=branch%3Amain"><img alt="Publish skills" src="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/prepare-release.yml/badge.svg?branch=main" /></a>
   <a href="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/deploy.yml?query=branch%3Amain"><img alt="AWS deployment" src="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/deploy.yml/badge.svg?branch=main" /></a>
   <a href="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/rollback.yml?query=branch%3Amain"><img alt="Rollback reference" src="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/rollback.yml/badge.svg?branch=main" /></a>
+  <a href="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/infracost.yml"><img alt="AWS cost analysis" src="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/infracost.yml/badge.svg" /></a>
 </p>
 
 <p>

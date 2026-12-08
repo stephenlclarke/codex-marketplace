@@ -16,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: aws-deploy
     timeout-minutes: 60
+    outputs:
+      aws_changes: ${{ steps.deployment.outputs.aws_changes }}
+      deployed_sha: ${{ steps.source.outputs.commit }}
     permissions:
       contents: read
       id-token: write
@@ -26,7 +29,8 @@ jobs:
       PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
       PORKBUN_SECRET_KEY: ${{ secrets.PORKBUN_SECRET_KEY }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: stephenlclarke/codex-marketplace
           ref: release
@@ -53,6 +57,25 @@ jobs:
       - name: Set up deployment tools
         run: make ci-deps PYTHON=python
       - name: Deploy the published snapshot
+        id: deployment
         run: make aws-deploy PYTHON=python
       - name: Check the running MCP service
         run: make aws-verify PYTHON=python
+  cost-baseline:
+    needs: deploy
+    if: needs.deploy.result == 'success' && needs.deploy.outputs.aws_changes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: stephenlclarke/codex-marketplace
+          ref: ${{ needs.deploy.outputs.deployed_sha }}
+          persist-credentials: false
+      - name: Record the deployed AWS cost baseline
+        env:
+          AWS_DEPLOYMENT_CHANGED: ${{ needs.deploy.outputs.aws_changes }}
+          INFRACOST_CLI_AUTHENTICATION_TOKEN: ${{ secrets.INFRACOST_CLI_AUTHENTICATION_TOKEN }}
+        run: make cost-baseline PYTHON=python3
