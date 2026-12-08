@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || github.event.workflow_run.conclusion == 'success'
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && github.actor == 'stephenlclarke') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.actor.login == 'stephenlclarke'))
     runs-on: ubuntu-latest
     environment: aws-deploy
     timeout-minutes: 30

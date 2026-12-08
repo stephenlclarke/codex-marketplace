@@ -84,3 +84,10 @@ class McpServerTests(unittest.TestCase):
             "Content-Type": "application/json",
         }, content=b" " * 65537)
         self.assertEqual(response.status_code, 413)
+
+    def test_callers_cannot_add_or_publish_skills(self) -> None:
+        for name in ("add_skill", "submit_skill", "publish_skill"):
+            response = self.rpc("tools/call", {"name": name, "arguments": {}})
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.json()["result"]["isError"])
+        self.assertEqual([skill["name"] for skill in self.catalogue.list_skills()], ["example"])

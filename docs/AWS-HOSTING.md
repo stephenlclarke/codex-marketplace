@@ -44,3 +44,11 @@ Updating the Terraform artifact replaces the instance and rotates its token. Thi
 ## Local network limitation
 
 On the setup Mac, a normal AWS CLI S3 read succeeds but a signed ranged read fails with `SignatureDoesNotMatch`. Terraform's S3 backend uses ranged reads and fails on this network as well. This matches the proxy behaviour described in [Terraform issue 34136](https://github.com/hashicorp/terraform/issues/34136). The precise network device was not identified. State migration wrote the state to S3 and its full contents were verified with a normal CLI read. Use GitHub Actions for hosting plans and applies from this network. Do not start a separate local state or change credentials to work around this error.
+
+This repository uses GitHub's immutable OIDC subject format. The bootstrap trust binds `repo:stephenlclarke@22142777/codex-marketplace@1488444792:environment:aws-deploy` and audience `sts.amazonaws.com`. A name-only subject does not match and was rejected by AWS. Keep the identity precise; do not replace it with a repository-wide wildcard.
+
+## Running cost estimate
+
+On 8 December 2026, AWS's price API quoted Stockholm Linux `t4g.micro` at US$0.0086/hour and standard gp3 at US$0.0836/GiB-month. At 730 hours/month, the instance is about US$6.28 and its 8 GiB disk about US$0.67. One public IPv4 address adds US$3.65 at US$0.005/hour. Light S3 use adds a few cents. Budget about US$11/month before tax and usage beyond this small service. This is an estimate before credits, not an assertion of zero ongoing usage.
+
+The displayed US$100 account credit is shared with other eligible AWS use and expires with the current free-plan conditions. Passkey authentication through a future Cognito Essentials pool should fit within its direct/social 10,000 monthly-active-user free allowance for this small invited group. No user pool or paid Cognito feature has been provisioned. Bedrock jobs, substantial transfer, email/SMS and additional infrastructure are outside this estimate. [EC2 pricing](https://aws.amazon.com/ec2/pricing/on-demand/), [EBS pricing](https://aws.amazon.com/ebs/pricing/), [IPv4 pricing](https://aws.amazon.com/vpc/pricing/) and [Cognito pricing](https://aws.amazon.com/cognito/pricing/).
