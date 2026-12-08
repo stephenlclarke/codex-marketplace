@@ -12,11 +12,11 @@ A push to `main` starts `prepare-release.yml` in the `marketplace-release` envir
 
 `marketplace-release/<source-commit>` records the completed source commit. Retries use this marker and existing immutable skill tags. A non-skill change refreshes the release snapshot without changing skill versions. Restored identifiers continue from their highest existing version.
 
-The personal repository initially uses its own workflow token for publishing. An optional release GitHub App can be selected through environment variable `RELEASE_APP_ID` and secret `RELEASE_APP_PRIVATE_KEY`. Those credentials are never available to pull request checks. A protected App-only release scheme requires that App to be installed and explicitly permitted by the branch/tag rulesets. The default token alone does not provide App-only protection.
+Publishing runs in the protected `marketplace-release` environment. Before submissions are enabled, configure a dedicated publisher App with contents write access and bypass rights limited to updating `release` and creating release tags. Store its ID as `RELEASE_APP_ID` and its key as environment secret `RELEASE_APP_PRIVATE_KEY`. It must be a different App from the runtime submission App. Until that setup is complete, the existing workflow-token publisher supports the deployment with submissions disabled. Never enable runtime GitHub writes while `release` or tag creation remains open to the submission App.
 
 ## Retire and restore
 
-Delete a skill in its own breaking-change pull request. CI removes its entry, retains the immutable tags and generates the retirement record. Consumers never infer retirement from a missing file alone. The synchroniser blocks downgrades, preserves disabled plugins and requires reliable installation state.
+Delete a skill in its own breaking-change pull request. CI removes its entry, retains the immutable tags and generates the retirement record. Consumers never infer retirement from a missing file alone.
 
 For rollback, run `rollback.yml` with a known-good skill tag and reason. It checks the tag and records the reference. Restore the tagged canonical source through a new pull request. Rollback never rewrites a release tag or bypasses normal versioning.
 

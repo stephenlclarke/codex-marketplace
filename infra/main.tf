@@ -3,17 +3,16 @@ terraform {
   backend "s3" {}
   required_providers {
     aws     = { source = "hashicorp/aws", version = "~> 6.0" }
+    random  = { source = "hashicorp/random", version = "~> 3.7" }
     archive = { source = "hashicorp/archive", version = "~> 2.7" }
     porkbun = { source = "jianyuan/porkbun", version = "~> 0.4.0" }
   }
 }
-
 provider "aws" {
   region              = var.region
   allowed_account_ids = [var.account_id]
-  default_tags { tags = { Project = "personal-marketplace", ManagedBy = "Terraform" } }
+  default_tags { tags = { Project = "personal-marketplace", ManagedBy = "Terraform", Service = "marketplace", Environment = "Prod" } }
 }
-
 variable "region" {
   type    = string
   default = "eu-north-1"
@@ -22,26 +21,6 @@ variable "account_id" {
   type    = string
   default = "426770175389"
 }
-variable "instance_type" {
-  type    = string
-  default = "t4g.micro"
-  validation {
-    condition     = contains(["t4g.micro", "t4g.small"], var.instance_type)
-    error_message = "Use a small ARM instance eligible for the current free plan."
-  }
-}
-
-data "aws_vpc" "default" { default = true }
-data "aws_subnets" "default" {
-  filter {
-    name   = "vpc-id"
-    values = [data.aws_vpc.default.id]
-  }
-}
-data "aws_ssm_parameter" "ami" {
-  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
-}
-
 resource "aws_s3_bucket" "artifacts" {
   bucket = "personal-marketplace-${var.account_id}-${var.region}"
 }
@@ -55,107 +34,64 @@ resource "aws_s3_bucket_public_access_block" "artifacts" {
 resource "aws_s3_bucket_server_side_encryption_configuration" "artifacts" {
   bucket = aws_s3_bucket.artifacts.id
   rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
-    }
+    apply_server_side_encryption_by_default { sse_algorithm = "AES256" }
   }
 }
-
 data "archive_file" "server" {
   type        = "zip"
   output_path = "${path.module}/../build/server.zip"
-  source {
-    filename = "mcp_server/app.py"
-    content  = file("${path.module}/../mcp_server/app.py")
-  }
-  source {
-    filename = "mcp_server/__init__.py"
-    content  = file("${path.module}/../mcp_server/__init__.py")
-  }
-  source {
-    filename = "requirements-server.txt"
-    content  = file("${path.module}/../requirements-server.txt")
-  }
-  source {
-    filename = "connect.codex"
-    content  = file("${path.module}/../connect.codex")
-  }
-  source {
-    filename = "catalogue.json"
-    content  = file("${path.module}/../build/catalogue.json")
-  }
+  source_dir  = "${path.module}/../build/server"
 }
-resource "aws_s3_object" "server" {
+resource "aws_s3_object" "lambda_package" {
   bucket = aws_s3_bucket.artifacts.id
   key    = "server/${data.archive_file.server.output_sha256}.zip"
   source = data.archive_file.server.output_path
   etag   = data.archive_file.server.output_md5
 }
-
-resource "aws_iam_role" "instance" {
-  name = "personal-marketplace-instance"
+resource "aws_iam_role" "runtime" {
+  name = "personal-marketplace-lambda"
   assume_role_policy = jsonencode({
     Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Principal = { Service = "ec2.amazonaws.com" }, Action = "sts:AssumeRole" }]
+    Statement = [{ Effect = "Allow", Action = "sts:AssumeRole", Principal = { Service = "lambda.amazonaws.com" } }]
   })
 }
-resource "aws_iam_role_policy_attachment" "ssm" {
-  role       = aws_iam_role.instance.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
-}
-resource "aws_iam_role_policy" "artifacts" {
-  role = aws_iam_role.instance.id
-  policy = jsonencode({
-    Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Action = "s3:GetObject", Resource = "${aws_s3_bucket.artifacts.arn}/server/*" }]
-  })
-}
-resource "aws_iam_instance_profile" "instance" {
-  name = "personal-marketplace-instance"
-  role = aws_iam_role.instance.name
-}
-resource "aws_security_group" "server" {
-  name        = "personal-marketplace"
-  description = "HTTPS MCP service and ACME certificate validation"
-  vpc_id      = data.aws_vpc.default.id
-  egress {
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-    description = "Package repositories, S3 and SSM"
+resource "aws_lambda_function" "mcp" {
+  function_name    = "personal-marketplace-mcp"
+  role             = aws_iam_role.runtime.arn
+  runtime          = "provided.al2023"
+  handler          = "bootstrap"
+  architectures    = ["arm64"]
+  s3_bucket        = aws_s3_object.lambda_package.bucket
+  s3_key           = aws_s3_object.lambda_package.key
+  source_code_hash = data.archive_file.server.output_base64sha256
+  memory_size      = 256
+  timeout          = 30
+  publish          = true
+  # The FREE account currently has a ten-execution account-wide quota. API
+  # throttles and WAF limit incoming traffic without reserving that shared quota.
+  reserved_concurrent_executions = -1
+  environment {
+    variables = {
+      MARKETPLACE_CATALOGUE              = "/var/task/catalogue.json"
+      MARKETPLACE_PUBLIC_HOST            = local.hostname
+      MARKETPLACE_ISSUER                 = "https://${aws_cognito_user_pool.users.endpoint}"
+      MARKETPLACE_CLIENT_IDS             = aws_cognito_user_pool_client.mcp.id
+      MARKETPLACE_LOGIN_DOMAIN           = "https://${local.auth_host}"
+      MARKETPLACE_ORIGIN_SECRET          = random_password.origin.result
+      MARKETPLACE_ACCOUNT_ID             = var.account_id
+      MARKETPLACE_API_ID                 = aws_apigatewayv2_api.mcp.id
+      MARKETPLACE_ARTIFACT_SHA256        = data.archive_file.server.output_sha256
+      MARKETPLACE_SUBMISSION_APP_ENABLED = tostring(var.submission_app_enabled)
+    }
   }
-}
-resource "aws_instance" "server" {
-  ami                         = data.aws_ssm_parameter.ami.value
-  instance_type               = var.instance_type
-  subnet_id                   = sort(data.aws_subnets.default.ids)[0]
-  vpc_security_group_ids      = [aws_security_group.server.id]
-  associate_public_ip_address = true
-  iam_instance_profile        = aws_iam_instance_profile.instance.name
-  user_data_replace_on_change = true
-  user_data = templatefile("${path.module}/user-data.sh.tftpl", {
-    bucket   = aws_s3_bucket.artifacts.id
-    key      = aws_s3_object.server.key
-    sha256   = data.archive_file.server.output_sha256
-    region   = var.region
-    hostname = local.hostname
-  })
-  metadata_options {
-    http_tokens                 = "required"
-    http_put_response_hop_limit = 1
+  logging_config {
+    log_format = "Text"
+    log_group  = aws_cloudwatch_log_group.audit.name
   }
-  root_block_device {
-    volume_type           = "gp3"
-    volume_size           = 8
-    encrypted             = true
-    delete_on_termination = true
-  }
-  credit_specification { cpu_credits = "standard" }
-  tags       = { Name = "personal-marketplace-mcp" }
-  depends_on = [aws_iam_role_policy_attachment.ssm, aws_iam_role_policy.artifacts]
+  depends_on = [aws_iam_role_policy.runtime_audit, aws_iam_role_policy.submission_app]
 }
-
-output "instance_id" { value = aws_instance.server.id }
-output "public_ip" { value = aws_eip.server.public_ip }
 output "artifact_bucket" { value = aws_s3_bucket.artifacts.id }
+output "artifact_key" { value = aws_s3_object.lambda_package.key }
+output "artifact_sha256" { value = data.archive_file.server.output_sha256 }
+output "lambda_code_sha256" { value = data.archive_file.server.output_base64sha256 }
+output "lambda_function_name" { value = aws_lambda_function.mcp.function_name }

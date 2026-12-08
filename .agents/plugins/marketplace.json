@@ -1,20 +1,20 @@
 {
-  "name": "codex-marketplace",
   "interface": {
     "displayName": "Community Skills"
   },
+  "name": "codex-marketplace",
   "plugins": [
     {
+      "category": "Developer Tools",
       "name": "publish-skill",
-      "source": {
-        "source": "local",
-        "path": "./plugins/publish-skill"
-      },
       "policy": {
-        "installation": "AVAILABLE",
-        "authentication": "ON_INSTALL"
+        "authentication": "ON_INSTALL",
+        "installation": "AVAILABLE"
       },
-      "category": "Developer Tools"
+      "source": {
+        "path": "./plugins/publish-skill",
+        "source": "local"
+      }
     }
   ]
 }
