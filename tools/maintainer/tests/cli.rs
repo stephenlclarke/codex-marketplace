@@ -582,12 +582,13 @@ fn deployed_cost_baseline_uses_only_dedicated_vendor_environment_and_redacts_fai
     let folder = root.join("build/tools/infracost-ci-2.1.12");
     fs::create_dir_all(&folder).unwrap();
     let vendor = folder.join("infracost-ci");
-    fs::write(&vendor,"#!/bin/sh\nset -eu\ntest \"$1\" = scan\ntest -z \"${AWS_SECRET_ACCESS_KEY:-}\"\ntest -z \"${GITHUB_TOKEN:-}\"\ntest \"${INFRACOST_CLI_AUTHENTICATION_TOKEN:-}\" = fixture\n").unwrap();
+    fs::write(&vendor,"#!/bin/sh\nset -eu\ntest \"$1\" = scan\ntest -z \"${AWS_SECRET_ACCESS_KEY:-}\"\ntest -z \"${GITHUB_TOKEN:-}\"\ntest \"${GITHUB_REF_TYPE:-}\" = branch\ntest \"${INFRACOST_CLI_AUTHENTICATION_TOKEN:-}\" = fixture\n").unwrap();
     fs::set_permissions(&vendor, fs::Permissions::from_mode(0o755)).unwrap();
     let output = success(
         cli(root, &["cost-baseline"])
             .env("AWS_DEPLOYMENT_CHANGED", "true")
             .env("INFRACOST_CLI_AUTHENTICATION_TOKEN", "fixture")
+            .env("GITHUB_REF_TYPE", "branch")
             .env("AWS_SECRET_ACCESS_KEY", "must-not-propagate")
             .env("GITHUB_TOKEN", "must-not-propagate")
             .output()
