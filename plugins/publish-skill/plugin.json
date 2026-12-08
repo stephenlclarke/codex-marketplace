@@ -1,0 +1,27 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "publish-skill",
+  "version": "1.0.0",
+  "description": "Prepare and submit a reusable AWS or general-purpose workflow to this personal marketplace when the user asks to publish a skill.",
+  "author": {
+    "name": "Stephen Clarke"
+  },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Publish a Skill",
+        "shortDescription": "Submit a reusable cloud or",
+        "longDescription": "Prepare and submit a reusable AWS or general-purpose workflow to this personal marketplace when the user asks to publish a skill.",
+        "developerName": "Stephen Clarke",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Prepare reusable skill instructions",
+          "Validate and submit a reviewed change"
+        ],
+        "defaultPrompt": [
+          "Use $publish-skill to prepare this workflow for the marketplace."
+        ]
+      }
+    }
+  }
+}
