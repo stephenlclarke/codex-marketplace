@@ -24,9 +24,33 @@ pub fn run(root: &Path, tool: &str, args: &[&str]) -> Result<String> {
     let result = output(root, tool, args)?;
     ensure!(
         result.status.success(),
-        "{tool} failed; output suppressed because it can contain credentials"
+        "{tool} failed ({}); raw output suppressed because it can contain credentials",
+        diagnostic_class(&result.stderr)
     );
     String::from_utf8(result.stdout).context("Tool returned non-UTF-8 output")
+}
+/// Emit only fixed classifications, never fragments of potentially sensitive output.
+pub fn diagnostic_class(bytes: &[u8]) -> &'static str {
+    for code in [
+        "AccessDeniedException",
+        "AccessDenied",
+        "InvalidParameterException",
+        "InvalidParameterValueException",
+        "InvalidRequestException",
+        "ThrottlingException",
+        "TooManyRequestsException",
+        "InvalidViewerCertificate",
+        "LimitExceededException",
+        "SubscriptionRequiredException",
+    ] {
+        if bytes
+            .windows(code.len())
+            .any(|window| window == code.as_bytes())
+        {
+            return code;
+        }
+    }
+    "unclassified"
 }
 pub fn git(root: &Path, args: &[&str]) -> Result<String> {
     run(root, "git", args)

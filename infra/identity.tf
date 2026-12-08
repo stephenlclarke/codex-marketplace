@@ -22,15 +22,23 @@ locals {
   auth_host    = "${local.auth_domain}.auth.${var.region}.amazoncognito.com"
 }
 resource "aws_cognito_user_pool" "users" {
-  name                     = "personal-marketplace"
-  user_pool_tier           = "ESSENTIALS"
-  deletion_protection      = "ACTIVE"
-  mfa_configuration        = "OFF"
+  name                = "personal-marketplace"
+  user_pool_tier      = "ESSENTIALS"
+  deletion_protection = "ACTIVE"
+  mfa_configuration   = "OFF"
+  password_policy {
+    minimum_length                   = 16
+    require_lowercase                = true
+    require_uppercase                = true
+    require_numbers                  = true
+    require_symbols                  = true
+    temporary_password_validity_days = 1
+  }
   auto_verified_attributes = ["email"]
   alias_attributes         = ["email"]
   username_configuration { case_sensitive = false }
   admin_create_user_config { allow_admin_create_user_only = true }
-  sign_in_policy { allowed_first_auth_factors = ["EMAIL_OTP", "WEB_AUTHN"] }
+  sign_in_policy { allowed_first_auth_factors = ["PASSWORD", "EMAIL_OTP", "WEB_AUTHN"] }
   email_configuration {
     email_sending_account = "DEVELOPER"
     source_arn            = aws_ses_domain_identity_verification.login.arn

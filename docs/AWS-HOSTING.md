@@ -49,3 +49,5 @@ References: [Lambda pricing](https://aws.amazon.com/lambda/pricing/), [API Gatew
 Cognito uses the DNS-verified `xyzzy.engineering` SES identity for email codes. The sender is `no-reply@xyzzy.engineering`. Terraform publishes the verification and DKIM records through Porkbun before creating the email-enabled user pool. This does not request SES production access or upgrade the AWS account plan.
 
 The SES account is currently in its sandbox. Each invited recipient, including the owner, must complete SES recipient verification before receiving a sign-in code. Passkey enrolment then follows the first successful email-code sign-in. General delivery to unverified recipients requires separate SES production approval; it is not claimed by a successful infrastructure deployment.
+
+Cognito requires `PASSWORD` in its allowed first-factor list even when users start with email codes and enrol passkeys. The fallback policy requires at least sixteen characters and mixed character types. No password is assigned by this Terraform configuration. The deployment validates the required factor and SES configuration before applying a saved plan.
