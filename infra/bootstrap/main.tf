@@ -36,9 +36,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
   }
 }
 resource "aws_iam_openid_connect_provider" "github" {
-  url             = "https://token.actions.githubusercontent.com"
-  client_id_list  = ["sts.amazonaws.com"]
-  thumbprint_list = []
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
 }
 resource "aws_iam_role" "deploy" {
   name = "personal-marketplace-github-deploy"
@@ -49,7 +48,7 @@ resource "aws_iam_role" "deploy" {
       Principal = { Federated = aws_iam_openid_connect_provider.github.arn }
       Condition = { StringEquals = {
         "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-        "token.actions.githubusercontent.com:sub" = "repo:stephenlclarke/codex-marketplace:environment:aws-deploy"
+        "token.actions.githubusercontent.com:sub" = "repo:stephenlclarke@22142777/codex-marketplace@1488444792:environment:aws-deploy"
       } }
     }]
   })

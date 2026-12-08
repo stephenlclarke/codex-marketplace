@@ -23,3 +23,11 @@ The endpoint is intended for personal use. The current bearer token is shared by
 This Mac's managed Cisco network intercepts HTTPS. A certificate observed from the Mac can therefore be the network's certificate rather than Caddy's origin certificate. The deployment check inspects the origin from AWS as well. The same network rejects signed ranged S3 reads, so hosting plans and applies run through GitHub Actions. Do not disable TLS verification or create a second Terraform state to bypass either condition.
 
 Amazon Linux and Caddy upgrades remain reviewed infrastructure changes. The Python and npm audit does not inspect the operating system or the standalone Caddy binary. Use the latest approved AMI and review Caddy releases when updating those components.
+
+## Who may add a skill
+
+The MCP protocol exposes no add, submit or publish tool. Its runtime role has no GitHub write permission. A bearer token therefore grants catalogue access only.
+
+The only current repository collaborator is `stephenlclarke`. `CODEOWNERS` assigns review to that owner. The active `main` ruleset requires a code-owner approval and passing checks for other contributors, while retaining the repository administrator's explicit bypass. Main and release history reject ordinary deletion and force pushes; skill tags and release markers reject ordinary updates and deletion. The owner remains able to administer the repository.
+
+Release and deployment workflows also require the authenticated GitHub actor to be `stephenlclarke`. This check uses the platform identity, not the changeable author name in a commit. Public pull requests cannot publish a skill. The future invited-user/passkey design is in [Next Steps](ROADMAP.md).
