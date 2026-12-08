@@ -2,7 +2,7 @@ provider "aws" {
   alias               = "edge"
   region              = "us-east-1"
   allowed_account_ids = [var.account_id]
-  default_tags { tags = { Project = "personal-marketplace", ManagedBy = "Terraform" } }
+  default_tags { tags = { Project = "personal-marketplace", ManagedBy = "Terraform", Service = "marketplace", Environment = "Prod" } }
 }
 locals { origin_hostname = "origin-${var.subdomain}.${var.domain}" }
 resource "random_password" "origin" {
