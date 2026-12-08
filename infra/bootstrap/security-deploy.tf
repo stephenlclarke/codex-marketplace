@@ -82,7 +82,7 @@ resource "aws_iam_role_policy" "security_deploy" {
         Effect    = "Allow"
         Action    = ["logs:CreateLogDelivery", "logs:DeleteLogDelivery", "logs:GetLogDelivery", "logs:ListLogDeliveries", "logs:PutResourcePolicy", "logs:DescribeResourcePolicies", "logs:DescribeLogStreams", "logs:UpdateLogDelivery", "logs:PutDeliverySource", "logs:GetDeliverySource", "logs:DeleteDeliverySource", "logs:PutDeliveryDestination", "logs:GetDeliveryDestination", "logs:DeleteDeliveryDestination", "logs:CreateDelivery", "logs:GetDelivery", "logs:DeleteDelivery", "logs:UpdateDeliveryConfiguration", "logs:DescribeDeliveries", "logs:DescribeDeliverySources", "logs:DescribeDeliveryDestinations"]
         Resource  = "*"
-        Condition = { StringEquals = { "aws:RequestedRegion" = "us-east-1" } }
+        Condition = { StringEquals = { "aws:RequestedRegion" = ["us-east-1", "eu-north-1"] } }
       },
       {
         Effect    = "Allow"
