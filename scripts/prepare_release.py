@@ -6,9 +6,16 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
-from conventional_commits import changed_skill_ids, commit_message, commits_between, parse, version_bump
+from conventional_commits import (
+    changed_skill_ids,
+    commit_message,
+    commits_between,
+    parse,
+    version_bump,
+)
 from native_marketplace import ROOT, discover_skills, generate_plugins, plugin_version
 from published_content import package_changed
 from skill_versions import latest_tagged_version, tagged_skill_versions
@@ -19,7 +26,9 @@ RANK = {"patch": 1, "minor": 2, "major": 3}
 def bump(version: str | None, change: str) -> str:
     if version is None:
         if change == "patch":
-            raise ValueError("a new skill requires a feat commit for its initial 1.0.0 release")
+            raise ValueError(
+                "a new skill requires a feat commit for its initial 1.0.0 release"
+            )
         return "1.0.0"
     major, minor, patch = (int(part) for part in version.split("."))
     if change == "major":
@@ -40,19 +49,22 @@ def plan(base: str, head: str) -> dict[str, str]:
             raise ValueError(f"cannot calculate a release from commit {commit_id[:12]}")
         identifier = next(iter(skill_ids))
         if conventional.scope != identifier:
-            raise ValueError(f"commit {commit_id[:12]} does not use scope ({identifier})")
+            raise ValueError(
+                f"commit {commit_id[:12]} does not use scope ({identifier})"
+            )
         change = version_bump(conventional)
         if change is None:
-            raise ValueError(f"commit {commit_id[:12]} does not request a semantic version bump")
+            raise ValueError(
+                f"commit {commit_id[:12]} does not request a semantic version bump"
+            )
         if identifier not in planned or RANK[change] > RANK[planned[identifier]]:
             planned[identifier] = change
     return planned
 
 
-def apply(
-    releases: dict[str, str], *, tag_versions_only: bool = False
-) -> tuple[dict[str, str], list[str]]:
-    skills = discover_skills()
+def _published_versions(
+    skills: Iterable[str], tag_versions_only: bool
+) -> tuple[dict[str, str | None], dict[str, str]]:
     versions: dict[str, str | None] = {}
     tagged_versions: dict[str, str] = {}
     for identifier in skills:
@@ -67,6 +79,14 @@ def apply(
                     f"plugin is {manifest_version}, latest tag is {tagged_version}"
                 )
         versions[identifier] = manifest_version or tagged_version
+    return versions, tagged_versions
+
+
+def apply(
+    releases: dict[str, str], *, tag_versions_only: bool = False
+) -> tuple[dict[str, str], list[str]]:
+    skills = discover_skills()
+    versions, tagged_versions = _published_versions(skills, tag_versions_only)
     updated: dict[str, str] = {}
     removed = sorted(set(releases) - set(skills))
     for identifier in removed:
@@ -76,12 +96,18 @@ def apply(
         if identifier in removed:
             continue
         if identifier not in skills:
-            raise ValueError(f"commit declares a skill absent from source: {identifier}")
+            raise ValueError(
+                f"commit declares a skill absent from source: {identifier}"
+            )
         updated[identifier] = bump(versions[identifier], change)
         versions[identifier] = updated[identifier]
-    missing = [identifier for identifier, version in versions.items() if version is None]
+    missing = [
+        identifier for identifier, version in versions.items() if version is None
+    ]
     if missing:
-        raise ValueError(f"new skills require one feat commit each: {', '.join(sorted(missing))}")
+        raise ValueError(
+            f"new skills require one feat commit each: {', '.join(sorted(missing))}"
+        )
     historical_versions = tagged_skill_versions()
     deprecated_versions = {
         identifier: version
@@ -89,7 +115,8 @@ def apply(
         if identifier not in skills
     }
     resolved = {
-        identifier: version for identifier, version in versions.items()
+        identifier: version
+        for identifier, version in versions.items()
         if version is not None
     }
     generate_plugins(resolved, deprecated_versions)
@@ -114,6 +141,27 @@ def bootstrap() -> dict[str, str]:
     return versions
 
 
+def _print_result(
+    arguments: argparse.Namespace,
+    releases: dict[str, str],
+    updated: dict[str, str],
+    removed: list[str],
+) -> None:
+    if arguments.bootstrap:
+        print(f"Initialised {len(updated)} skill release(s)")
+    elif not releases and not updated:
+        print("No releasable skill commits found")
+    else:
+        for identifier in sorted(set(releases) | set(updated)):
+            change = releases.get(identifier, "generated content")
+            result = (
+                "removed"
+                if identifier in removed
+                else updated.get(identifier, "planned")
+            )
+            print(f"{identifier}: {change} -> {result}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("base", nargs="?")
@@ -128,9 +176,13 @@ def main() -> int:
     parser.add_argument("--output", type=Path)
     arguments = parser.parse_args()
     try:
-        if arguments.bootstrap and (arguments.base is not None or arguments.head is not None):
+        if arguments.bootstrap and (
+            arguments.base is not None or arguments.head is not None
+        ):
             raise ValueError("--bootstrap cannot be combined with a commit range")
-        if not arguments.bootstrap and (arguments.base is None or arguments.head is None):
+        if not arguments.bootstrap and (
+            arguments.base is None or arguments.head is None
+        ):
             raise ValueError("provide BASE HEAD or use --bootstrap")
         releases = {} if arguments.bootstrap else plan(arguments.base, arguments.head)
         updated: dict[str, str] = {}
@@ -156,15 +208,7 @@ def main() -> int:
                 + "\n",
                 encoding="utf-8",
             )
-        if arguments.bootstrap:
-            print(f"Initialised {len(updated)} skill release(s)")
-        elif not releases and not updated:
-            print("No releasable skill commits found")
-        else:
-            for identifier in sorted(set(releases) | set(updated)):
-                change = releases.get(identifier, "generated content")
-                result = "removed" if identifier in removed else updated.get(identifier, "planned")
-                print(f"{identifier}: {change} -> {result}")
+        _print_result(arguments, releases, updated, removed)
         return 0
     except ValueError as error:
         print(f"RELEASE PREPARATION FAILED: {error}", file=sys.stderr)

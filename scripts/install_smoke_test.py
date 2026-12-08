@@ -14,7 +14,6 @@ from pathlib import Path
 
 from native_marketplace import ROOT, load_json
 
-
 MARKETPLACE = "codex-marketplace"
 
 
@@ -79,7 +78,9 @@ def run_synchroniser(
     try:
         payload = json.loads(result.stdout)
     except json.JSONDecodeError as error:
-        raise ValueError("marketplace synchronisation plan returned invalid JSON") from error
+        raise ValueError(
+            "marketplace synchronisation plan returned invalid JSON"
+        ) from error
     plugins = payload.get("plugins") if isinstance(payload, dict) else None
     if not isinstance(plugins, list) or not any(
         isinstance(entry, dict)
@@ -87,7 +88,9 @@ def run_synchroniser(
         and entry.get("action") == expected_action
         for entry in plugins
     ):
-        raise ValueError(f"synchronisation did not recognise installed plugin {plugin_name}")
+        raise ValueError(
+            f"synchronisation did not recognise installed plugin {plugin_name}"
+        )
 
 
 def exercise_content_drift(
@@ -144,6 +147,49 @@ def marketplace_plugin_ids(root: Path) -> list[str]:
     return [f"{name}@{MARKETPLACE}" for name in names]
 
 
+def _exercise_plugin(
+    codex: str, root: Path, environment: dict[str, str], plugin_id: str
+) -> None:
+    installed = run(codex, root, environment, "add", plugin_id)
+    if not isinstance(installed, dict) or installed.get("pluginId") != plugin_id:
+        raise ValueError(
+            f"installation did not return the expected plugin: {plugin_id}"
+        )
+
+    listed = run(codex, root, environment, "list")
+    if not any(
+        entry.get("pluginId") == plugin_id and entry.get("installed") is True
+        for entry in entries(listed, "installed")
+    ):
+        raise ValueError(f"installed plugin is not discoverable: {plugin_id}")
+
+    run_synchroniser(
+        codex,
+        root,
+        environment,
+        plugin_id.split("@", 1)[0],
+    )
+
+    exercise_content_drift(
+        installed,
+        environment,
+        codex,
+        root,
+        plugin_id.split("@", 1)[0],
+    )
+
+    removed = run(codex, root, environment, "remove", plugin_id)
+    if not isinstance(removed, dict) or removed.get("pluginId") != plugin_id:
+        raise ValueError(f"removal did not return the expected plugin: {plugin_id}")
+
+    after_removal = run(codex, root, environment, "list")
+    if any(
+        entry.get("pluginId") == plugin_id
+        for entry in entries(after_removal, "installed")
+    ):
+        raise ValueError(f"plugin remains installed after removal: {plugin_id}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--codex", default="codex")
@@ -168,58 +214,42 @@ def main() -> int:
                 "add",
                 str(root),
             )
-            if not isinstance(added, dict) or added.get("marketplaceName") != MARKETPLACE:
-                raise ValueError("marketplace registration did not return the expected name")
+            if (
+                not isinstance(added, dict)
+                or added.get("marketplaceName") != MARKETPLACE
+            ):
+                raise ValueError(
+                    "marketplace registration did not return the expected name"
+                )
 
-            marketplaces = run(arguments.codex, root, environment, "marketplace", "list")
-            if not any(entry.get("name") == MARKETPLACE for entry in entries(marketplaces, "marketplaces")):
+            marketplaces = run(
+                arguments.codex, root, environment, "marketplace", "list"
+            )
+            if not any(
+                entry.get("name") == MARKETPLACE
+                for entry in entries(marketplaces, "marketplaces")
+            ):
                 raise ValueError("registered marketplace is not discoverable")
 
             available = run(arguments.codex, root, environment, "list", "--available")
-            available_ids = {entry.get("pluginId") for entry in entries(available, "available")}
-            missing = [plugin_id for plugin_id in plugin_ids if plugin_id not in available_ids]
+            available_ids = {
+                entry.get("pluginId") for entry in entries(available, "available")
+            }
+            missing = [
+                plugin_id for plugin_id in plugin_ids if plugin_id not in available_ids
+            ]
             if missing:
-                raise ValueError("plugins are not discoverable before installation: " + ", ".join(missing))
+                raise ValueError(
+                    "plugins are not discoverable before installation: "
+                    + ", ".join(missing)
+                )
 
             for plugin_id in plugin_ids:
-                installed = run(arguments.codex, root, environment, "add", plugin_id)
-                if not isinstance(installed, dict) or installed.get("pluginId") != plugin_id:
-                    raise ValueError(f"installation did not return the expected plugin: {plugin_id}")
+                _exercise_plugin(arguments.codex, root, environment, plugin_id)
 
-                listed = run(arguments.codex, root, environment, "list")
-                if not any(
-                    entry.get("pluginId") == plugin_id and entry.get("installed") is True
-                    for entry in entries(listed, "installed")
-                ):
-                    raise ValueError(f"installed plugin is not discoverable: {plugin_id}")
-
-                run_synchroniser(
-                    arguments.codex,
-                    root,
-                    environment,
-                    plugin_id.split("@", 1)[0],
-                )
-
-                exercise_content_drift(
-                    installed,
-                    environment,
-                    arguments.codex,
-                    root,
-                    plugin_id.split("@", 1)[0],
-                )
-
-                removed = run(arguments.codex, root, environment, "remove", plugin_id)
-                if not isinstance(removed, dict) or removed.get("pluginId") != plugin_id:
-                    raise ValueError(f"removal did not return the expected plugin: {plugin_id}")
-
-                after_removal = run(arguments.codex, root, environment, "list")
-                if any(
-                    entry.get("pluginId") == plugin_id
-                    for entry in entries(after_removal, "installed")
-                ):
-                    raise ValueError(f"plugin remains installed after removal: {plugin_id}")
-
-            run(arguments.codex, root, environment, "marketplace", "remove", MARKETPLACE)
+            run(
+                arguments.codex, root, environment, "marketplace", "remove", MARKETPLACE
+            )
         print(
             "Install smoke test passed: marketplace added and "
             f"{len(plugin_ids)} plugin(s) installed, discovered and removed"

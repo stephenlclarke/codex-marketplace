@@ -220,7 +220,7 @@ class NativeMarketplaceTests(unittest.TestCase):
             original_source = source.read_bytes()
             generator = repository / "scripts/native_marketplace.py"
             generator.write_text(generator.read_text().replace(
-                '"author": {"name": "Stephen Clarke"}',
+                '"author": {"name": DEVELOPER_NAME}',
                 '"author": {"name": "Example Author"}',
             ))
             self.commit(repository, "fix: correct generated publisher identity")
@@ -263,7 +263,7 @@ class NativeMarketplaceTests(unittest.TestCase):
             source.write_text(source.read_text() + "\nAdditional review guidance.\n")
             generator = repository / "scripts/native_marketplace.py"
             generator.write_text(generator.read_text().replace(
-                '"author": {"name": "Stephen Clarke"}',
+                '"author": {"name": DEVELOPER_NAME}',
                 '"author": {"name": "Example Author"}',
             ))
             self.commit(repository, "fix(example-review-skill): clarify review and publisher")
@@ -284,8 +284,8 @@ class NativeMarketplaceTests(unittest.TestCase):
             base = self.run_command(repository, "git", "rev-parse", "HEAD").stdout.strip()
             generator = repository / "scripts/native_marketplace.py"
             generator.write_text(generator.read_text().replace(
-                '"author": {"name": "Stephen Clarke"}',
-                '"author": {"name": "Example Author" if identifier == "another-skill" else "Stephen Clarke"}',
+                '"author": {"name": DEVELOPER_NAME}',
+                '"author": {"name": "Example Author" if identifier == "another-skill" else DEVELOPER_NAME}',
             ))
             self.commit(repository, "fix: correct one generated publisher")
 
