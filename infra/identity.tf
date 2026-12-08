@@ -45,7 +45,8 @@ resource "aws_cognito_user_pool" "users" {
     from_email_address    = "Marketplace <no-reply@${var.domain}>"
   }
   web_authn_configuration {
-    relying_party_id  = local.auth_host
+    # Cognito selects the prefix domain once it exists. Setting its reserved
+    # hostname while creating the pool fails before the domain can be created.
     user_verification = "required"
   }
   account_recovery_setting {
