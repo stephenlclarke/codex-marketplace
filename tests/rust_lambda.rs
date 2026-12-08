@@ -176,3 +176,234 @@ async fn real_mcp_router_works_statelessly_through_gateway_events() {
     assert_eq!(response.status(), StatusCode::OK);
     assert!(!response.headers().contains_key("mcp-session-id"));
 }
+
+#[tokio::test]
+async fn parameter_intake_is_signed_bounded_and_rejects_invalid_configuration() {
+    use axum::{extract::State, response::IntoResponse, routing::post};
+    let contents = Arc::new(std::sync::Mutex::new((StatusCode::OK, "{}".to_string())));
+    async fn handler(
+        State(state): State<Arc<std::sync::Mutex<(StatusCode, String)>>>,
+        headers: HeaderMap,
+    ) -> axum::response::Response {
+        assert!(
+            headers["authorization"]
+                .to_str()
+                .unwrap()
+                .starts_with("AWS4-HMAC-SHA256 ")
+        );
+        assert_eq!(headers["x-amz-target"], "AmazonSSM.GetParameter");
+        let (status, body) = state.lock().unwrap().clone();
+        (status, body).into_response()
+    }
+    let app = Router::new()
+        .route("/", post(handler))
+        .with_state(contents.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let request = || {
+        let credentials = aws_credential_types::Credentials::new(
+            "fixture",
+            "fixture",
+            Some("fixture".into()),
+            None,
+            "fixture",
+        );
+        let mut request =
+            lambda::sign_parameter_request(credentials, "eu-north-1", SystemTime::now()).unwrap();
+        *request.uri_mut() = format!("http://{address}/").parse().unwrap();
+        request
+    };
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    for (status, body) in [
+        (StatusCode::FORBIDDEN, "denied".into()),
+        (StatusCode::OK, "x".repeat(32769)),
+        (StatusCode::OK, "invalid-json".into()),
+        (StatusCode::OK, "{}".into()),
+        (
+            StatusCode::OK,
+            json!({"Parameter":{"Value":"invalid-app"}}).to_string(),
+        ),
+    ] {
+        *contents.lock().unwrap() = (status, body);
+        assert!(lambda::fetch_parameter(&client, request()).await.is_err());
+    }
+    let pem = std::process::Command::new("openssl")
+        .args(["genrsa", "2048"])
+        .output()
+        .unwrap();
+    assert!(pem.status.success());
+    let app = json!({"app_id":1,"installation_id":2,"private_key":String::from_utf8(pem.stdout).unwrap()});
+    *contents.lock().unwrap() = (
+        StatusCode::OK,
+        json!({"Parameter":{"Value":app.to_string()}}).to_string(),
+    );
+    assert!(lambda::fetch_parameter(&client, request()).await.is_ok());
+    task.abort();
+}
+
+#[tokio::test]
+async fn icon_http_boundary_rejects_redirects_and_oversize_and_reencodes_valid_images() {
+    use axum::{extract::State, response::IntoResponse};
+    type Reply = Arc<std::sync::Mutex<(StatusCode, Vec<u8>)>>;
+    async fn handler(State(state): State<Reply>) -> axum::response::Response {
+        let (status, body) = state.lock().unwrap().clone();
+        (status, body).into_response()
+    }
+    let reply: Reply = Arc::new(std::sync::Mutex::new((StatusCode::OK, Vec::new())));
+    let app = Router::new()
+        .route("/", get(handler))
+        .with_state(reply.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    for (status, body) in [
+        (StatusCode::FOUND, b"redirect".to_vec()),
+        (StatusCode::NOT_FOUND, Vec::new()),
+        (
+            StatusCode::OK,
+            vec![0; marketplace::icons::MAX_ICON_BYTES + 1],
+        ),
+    ] {
+        *reply.lock().unwrap() = (status, body);
+        let response = client
+            .get(format!("http://{address}/"))
+            .send()
+            .await
+            .unwrap();
+        assert!(
+            marketplace::icons::normalise_response(response)
+                .await
+                .is_err()
+        );
+    }
+    let image = image::DynamicImage::new_rgb8(4, 4);
+    let mut png = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    *reply.lock().unwrap() = (StatusCode::OK, png.into_inner());
+    let response = client
+        .get(format!("http://{address}/"))
+        .send()
+        .await
+        .unwrap();
+    let bytes = marketplace::icons::normalise_response(response)
+        .await
+        .unwrap();
+    assert_eq!(image::load_from_memory(&bytes).unwrap().width(), 256);
+    task.abort();
+}
+
+#[test]
+fn origin_environment_is_checked_in_an_isolated_process() {
+    const MARKER: &str = "MARKETPLACE_TEST_ORIGIN_CONFIG";
+    if let Ok(expected) = std::env::var(MARKER) {
+        assert_eq!(
+            Origin::from_environment("mcp.example.test".into()).is_ok(),
+            expected == "valid"
+        );
+        return;
+    }
+    let values = [
+        ("MARKETPLACE_ORIGIN_SECRET", "a".repeat(48)),
+        ("MARKETPLACE_API_ID", "api123".into()),
+        ("MARKETPLACE_ACCOUNT_ID", "426770175389".into()),
+        ("MARKETPLACE_ARTIFACT_SHA256", "b".repeat(64)),
+    ];
+    for missing in 0..=values.len() {
+        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        command
+            .args([
+                "--exact",
+                "origin_environment_is_checked_in_an_isolated_process",
+                "--nocapture",
+            ])
+            .env(
+                MARKER,
+                if missing == values.len() {
+                    "valid"
+                } else {
+                    "invalid"
+                },
+            );
+        for (index, (name, value)) in values.iter().enumerate() {
+            command.env_remove(name);
+            if index != missing {
+                command.env(name, value);
+            }
+        }
+        let result = command.output().unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+}
+
+#[tokio::test]
+async fn gateway_boundary_rejects_duplicate_origin_wrong_account_and_missing_identity() {
+    use lambda_http::{RequestExt, request::RequestContext};
+    let secret = "a".repeat(48);
+    let mut request = event(Some(&secret));
+    request
+        .headers_mut()
+        .append("x-marketplace-origin", secret.parse().unwrap());
+    assert_eq!(
+        lambda::dispatch(Router::new(), &origin(), request)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    for broken in ["account", "api", "request-id", "source-ip"] {
+        let request = event(Some(&secret));
+        let RequestContext::ApiGatewayV2(mut context) = request.request_context() else {
+            panic!("Wrong fixture")
+        };
+        match broken {
+            "account" => context.account_id = Some("000000000000".into()),
+            "api" => context.apiid = Some("wrong".into()),
+            "request-id" => context.request_id = None,
+            _ => context.http.source_ip = None,
+        };
+        assert_eq!(
+            lambda::dispatch(
+                Router::new(),
+                &origin(),
+                request.with_request_context(RequestContext::ApiGatewayV2(context))
+            )
+            .await
+            .unwrap()
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+    for (account, artifact) in [
+        ("invalid", "b".repeat(64)),
+        ("426770175389", "invalid".into()),
+    ] {
+        assert!(
+            Origin::new(
+                secret.clone(),
+                "mcp.example.test".into(),
+                "api123".into(),
+                account.into(),
+                artifact
+            )
+            .is_err()
+        );
+    }
+    let app = Router::new().route(
+        "/health",
+        get(|body: axum::body::Bytes| async move { body }),
+    );
+    let mut request = event(Some(&secret));
+    *request.body_mut() = lambda_http::Body::Binary(vec![1, 2, 3]);
+    let response = lambda::dispatch(app, &origin(), request).await.unwrap();
+    assert_eq!(response.body(), &lambda_http::Body::Binary(vec![1, 2, 3]));
+}

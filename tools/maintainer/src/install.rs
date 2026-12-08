@@ -149,3 +149,36 @@ pub fn smoke(root: &Path, codex: &Path) -> Result<()> {
     println!("Isolated native installation, and removal passed");
     Ok(())
 }
+
+/// Fetch only an HTTPS release archive, then verify its pinned checksum before use.
+pub fn verified_download(
+    url: &str,
+    checksum: &str,
+    limit: u64,
+    redirects: usize,
+) -> anyhow::Result<Vec<u8>> {
+    use std::io::Read;
+    let response = reqwest::blocking::Client::builder()
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::limited(redirects))
+        .timeout(std::time::Duration::from_secs(120))
+        .build()?
+        .get(url)
+        .send()?;
+    anyhow::ensure!(
+        response.status().is_success(),
+        "Pinned tool download failed"
+    );
+    let mut bytes = Vec::new();
+    response.take(limit + 1).read_to_end(&mut bytes)?;
+    verify_download(&bytes, checksum, limit)?;
+    Ok(bytes)
+}
+pub fn verify_download(bytes: &[u8], checksum: &str, limit: u64) -> anyhow::Result<()> {
+    use sha2::{Digest, Sha256};
+    anyhow::ensure!(
+        bytes.len() as u64 <= limit && format!("{:x}", Sha256::digest(bytes)) == checksum,
+        "Pinned tool checksum mismatch"
+    );
+    Ok(())
+}

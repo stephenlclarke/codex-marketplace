@@ -7,6 +7,7 @@ terraform {
 provider "aws" {
   region              = "eu-north-1"
   allowed_account_ids = ["426770175389"]
+  default_tags { tags = { Project = "personal-marketplace", ManagedBy = "Terraform", Service = "marketplace", Environment = "Prod" } }
 }
 locals {
   state_bucket    = "personal-marketplace-state-426770175389"

@@ -25,23 +25,12 @@ async fn main() -> Result<()> {
         marketplace::auth::CognitoVerifier::discover(identity.clone(), cancellation.child_token())
             .await?,
     );
-    let mut enrolment = reqwest::Url::parse(&format!(
-        "{}/passkeys/add",
-        env::var("MARKETPLACE_LOGIN_DOMAIN").context("MARKETPLACE_LOGIN_DOMAIN is required")?
-    ))?;
-    enrolment
-        .query_pairs_mut()
-        .append_pair(
-            "client_id",
-            identity.client_ids.first().context("missing client ID")?,
-        )
-        .append_pair("redirect_uri", &format!("https://{hostname}/connect.codex"));
-    let mut config = Config::load(
+    let mut config = Config::load_with_login(
         Path::new(&env::var("MARKETPLACE_CATALOGUE").context("MARKETPLACE_CATALOGUE is required")?),
         hostname,
         verifier.clone(),
         identity,
-        enrolment.to_string(),
+        &env::var("MARKETPLACE_LOGIN_DOMAIN").context("MARKETPLACE_LOGIN_DOMAIN is required")?,
     )?;
     if let Ok(path) = env::var("MARKETPLACE_SUBMISSION_APP") {
         config.proposals = Some(marketplace::submissions::Proposals::load(Path::new(&path))?);

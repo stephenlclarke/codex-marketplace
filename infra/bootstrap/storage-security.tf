@@ -22,6 +22,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "audit" {
     status = "Enabled"
     filter { prefix = "" }
     expiration { days = 90 }
+    abort_incomplete_multipart_upload { days_after_initiation = 7 }
   }
 }
 resource "aws_s3_bucket_policy" "audit" {
@@ -61,4 +62,19 @@ resource "aws_s3_bucket_logging" "state" {
   target_bucket = aws_s3_bucket.audit.id
   target_prefix = "state/"
   depends_on    = [aws_s3_bucket_policy.audit]
+}
+
+# State versions remain intact; incomplete uploads can never be used for recovery.
+resource "aws_s3_bucket_lifecycle_configuration" "state" {
+  bucket = aws_s3_bucket.state.id
+  rule {
+    id     = "retain-state-and-abort-incomplete-uploads"
+    status = "Enabled"
+    filter { prefix = "" }
+    abort_incomplete_multipart_upload { days_after_initiation = 7 }
+    transition {
+      days          = 30
+      storage_class = "INTELLIGENT_TIERING"
+    }
+  }
 }

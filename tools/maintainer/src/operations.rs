@@ -354,7 +354,7 @@ pub struct ProbeResponse {
 pub trait Probe {
     fn request(&self, method: &str, url: &str, token: Option<&str>) -> Result<ProbeResponse>;
 }
-struct HttpsProbe(reqwest::blocking::Client);
+pub struct HttpsProbe(pub reqwest::blocking::Client);
 impl Probe for HttpsProbe {
     fn request(&self, method: &str, url: &str, token: Option<&str>) -> Result<ProbeResponse> {
         use std::io::Read;
@@ -596,8 +596,6 @@ pub fn rollback_artifacts(root: &Path, previous: &str, apply: bool) -> Result<Va
 }
 
 pub fn install_zig(root: &Path) -> Result<()> {
-    use sha2::{Digest, Sha256};
-    use std::io::Read;
     let (system, arch, expected) = zig_target(std::env::consts::OS, std::env::consts::ARCH)?;
     let target = root.join("build/tools/zig-0.17.1");
     source::safe_directories(&target)?;
@@ -605,20 +603,7 @@ pub fn install_zig(root: &Path) -> Result<()> {
         return Ok(());
     }
     let url = format!("https://ziglang.org/download/0.17.1/zig-{arch}-{system}-0.17.1.tar.xz");
-    let response = reqwest::blocking::Client::builder()
-        .https_only(true)
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(120))
-        .build()?
-        .get(url)
-        .send()?;
-    ensure!(response.status().is_success(), "Zig download failed");
-    let mut data = Vec::new();
-    response.take(80 * 1024 * 1024 + 1).read_to_end(&mut data)?;
-    ensure!(
-        data.len() <= 80 * 1024 * 1024 && format!("{:x}", Sha256::digest(&data)) == expected,
-        "Zig checksum mismatch"
-    );
+    let data = crate::install::verified_download(&url, expected, 80 * 1024 * 1024, 0)?;
     unpack_zig(&target, &data)
 }
 pub fn zig_target(
@@ -692,8 +677,6 @@ pub fn deploy(root: &Path) -> Result<()> {
 }
 
 pub fn install_ruff(root: &Path) -> Result<()> {
-    use sha2::{Digest, Sha256};
-    use std::io::Read;
     let (target, checksum) = match (std::env::consts::OS, std::env::consts::ARCH) {
         // Public SHA-256 values from the official Astral 0.17.6 release assets.
         ("macos", "aarch64") => (
@@ -721,25 +704,9 @@ pub fn install_ruff(root: &Path) -> Result<()> {
     if binary.is_file() {
         return Ok(());
     }
-    let response = reqwest::blocking::Client::builder()
-        .https_only(true)
-        .redirect(reqwest::redirect::Policy::limited(5))
-        .timeout(Duration::from_secs(90))
-        .build()?
-        .get(format!(
-            "https://github.com/astral-sh/ruff/releases/download/0.17.6/ruff-{target}.tar.gz"
-        ))
-        .send()?;
-    ensure!(
-        response.status().is_success(),
-        "Rust payload checker download failed"
-    );
-    let mut data = Vec::new();
-    response.take(64 * 1024 * 1024 + 1).read_to_end(&mut data)?;
-    ensure!(
-        data.len() <= 64 * 1024 * 1024 && format!("{:x}", Sha256::digest(&data)) == checksum,
-        "Rust payload checker checksum mismatch"
-    );
+    let url =
+        format!("https://github.com/astral-sh/ruff/releases/download/0.17.6/ruff-{target}.tar.gz");
+    let data = crate::install::verified_download(&url, checksum, 64 * 1024 * 1024, 5)?;
     unpack_ruff(&folder, &data)
 }
 /// Called only after checksum verification of the official archive.

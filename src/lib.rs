@@ -10,7 +10,7 @@ mod tools;
 
 use std::{fs::File, path::Path, sync::Arc};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use axum::{Router, middleware, routing::get};
 use rmcp::transport::streamable_http_server::{
     StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
@@ -36,6 +36,36 @@ pub struct Config {
 }
 
 impl Config {
+    /// Build passkey enrolment from a trusted HTTPS login origin.
+    pub fn load_with_login(
+        path: &Path,
+        hostname: String,
+        verifier: Arc<dyn auth::TokenVerifier>,
+        identity: auth::AuthSettings,
+        login_domain: &str,
+    ) -> Result<Self> {
+        let mut enrolment = reqwest::Url::parse(login_domain)?;
+        ensure!(
+            enrolment.scheme() == "https"
+                && enrolment.host_str().is_some()
+                && enrolment.username().is_empty()
+                && enrolment.password().is_none()
+                && enrolment.port_or_known_default() == Some(443)
+                && enrolment.path() == "/"
+                && enrolment.query().is_none()
+                && enrolment.fragment().is_none(),
+            "Use an HTTPS login origin without credentials, a path or query"
+        );
+        enrolment.set_path("/passkeys/add");
+        enrolment
+            .query_pairs_mut()
+            .append_pair(
+                "client_id",
+                identity.client_ids.first().context("missing client ID")?,
+            )
+            .append_pair("redirect_uri", &format!("https://{hostname}/connect.codex"));
+        Self::load(path, hostname, verifier, identity, enrolment.to_string())
+    }
     pub fn load(
         path: &Path,
         hostname: String,

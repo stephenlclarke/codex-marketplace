@@ -261,14 +261,21 @@ pub async fn proposals_from_ssm() -> Result<Arc<Proposals>> {
         "lambda-execution-role",
     );
     let request = sign_parameter_request(credentials, &get("AWS_REGION")?, SystemTime::now())?;
-    let (parts, body) = request.into_parts();
     let client = reqwest::Client::builder()
         .https_only(true)
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(8))
         .build()?;
-    let response = client
+    fetch_parameter(&client, request).await
+}
+/// Shared bounded response boundary; the caller fixes the signed AWS endpoint.
+pub async fn fetch_parameter(
+    client: &reqwest::Client,
+    request: Request<Vec<u8>>,
+) -> Result<Arc<Proposals>> {
+    let (parts, body) = request.into_parts();
+    let mut response = client
         .post(parts.uri.to_string())
         .headers(parts.headers)
         .body(body)
@@ -282,8 +289,11 @@ pub async fn proposals_from_ssm() -> Result<Arc<Proposals>> {
         response.content_length().is_none_or(|size| size <= 32768),
         "SSM response too large"
     );
-    let bytes = response.bytes().await?;
-    ensure!(bytes.len() <= 32768, "SSM response too large");
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        ensure!(bytes.len() + chunk.len() <= 32768, "SSM response too large");
+        bytes.extend_from_slice(&chunk);
+    }
     let value: serde_json::Value = serde_json::from_slice(&bytes)?;
     let secret = value["Parameter"]["Value"]
         .as_str()

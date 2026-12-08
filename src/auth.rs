@@ -267,6 +267,11 @@ mod tests {
             })),
         };
         verifier.refresh_once(&client).await.unwrap();
+        verifier.refresh_for_request().await.unwrap();
+        verifier.keys.write().unwrap().refreshed = Instant::now() - Duration::from_secs(301);
+        // The production HTTPS-only client rejects the local HTTP fixture before I/O.
+        assert!(verifier.refresh_for_request().await.is_err());
+        verifier.refresh_once(&client).await.unwrap();
         assert!(verifier.keys.read().unwrap().refreshed.elapsed() < Duration::from_secs(1));
         for invalid in [
             "invalid".to_owned(),

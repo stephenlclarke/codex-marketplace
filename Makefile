@@ -8,6 +8,8 @@ CARGO_AUDIT := $(CURDIR)/build/tools/audit-0.23.0/bin/cargo-audit
 RIPSECRETS := $(CURDIR)/build/tools/ripsecrets-0.1.11/bin/ripsecrets
 MAINTAINER := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(CURDIR)/target)/debug/marketplace-maintainer
 export PATH := $(CURDIR)/build/tools/ruff-0.17.6:$(PATH)
+export CARGO_ZIGBUILD_CACHE_DIR := $(CURDIR)/build/cache/zigbuild
+export ZIG_GLOBAL_CACHE_DIR := $(CURDIR)/build/cache/zig
 CODEX ?= $(if $(wildcard node_modules/.bin/codex),$(CURDIR)/node_modules/.bin/codex,codex)
 
 override NEW_SKILL_NAME := $(value NAME)

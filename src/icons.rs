@@ -91,7 +91,12 @@ pub async fn download(url: &str) -> Result<Vec<u8>> {
         .connect_timeout(Duration::from_secs(3))
         .timeout(Duration::from_secs(8))
         .build()?;
-    let mut response = client.get(url).send().await?.error_for_status()?;
+    let response = client.get(url).send().await?.error_for_status()?;
+    normalise_response(response).await
+}
+/// Validate the bounded HTTP response after DNS pinning and HTTPS checks.
+pub async fn normalise_response(mut response: reqwest::Response) -> Result<Vec<u8>> {
+    response.error_for_status_ref()?;
     if response.status().is_redirection()
         || response
             .content_length()

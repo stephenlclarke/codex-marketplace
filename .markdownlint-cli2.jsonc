@@ -1,5 +1,11 @@
 {
   "config": ".markdownlint.json",
-  "globs": ["**/*.md"],
-  "ignores": [".venv/**", "node_modules/**"]
+  "globs": [
+    "**/*.md"
+  ],
+  "ignores": [
+    "node_modules/**",
+    "build/**",
+    "target/**"
+  ]
 }

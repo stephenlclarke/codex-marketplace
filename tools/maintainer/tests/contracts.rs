@@ -73,10 +73,12 @@ fn rejects_duplicate_json_and_yaml_fields_recursively() {
     ] {
         assert!(source::parse_yaml(text).is_err());
     }
-    let good =
-        source::parse_yaml("text: value\nnumber: 42\nboolean: true\nitems: [1, null, 1.5]\n")
-            .unwrap();
+    let good = source::parse_yaml(
+        "text: value\nnumber: 42\nsigned: -42\nboolean: true\nitems: [1, null, 1.5]\n",
+    )
+    .unwrap();
     assert_eq!(good["number"], 42);
+    assert_eq!(good["signed"], -42);
     assert_eq!(good["items"][1], Value::Null);
 }
 #[test]
@@ -705,5 +707,27 @@ fn pricing_orchestration_enforces_trust_quota_cache_and_redacted_sticky_reports(
         );
         assert!(body["body"].as_str().unwrap().contains("[redacted]"));
         assert!(!body.to_string().contains(&secret[0]));
+    }
+}
+
+#[test]
+fn native_rust_parser_checks_python_payloads_without_executing_them() {
+    let repo = Repo::new();
+    repo.skill("alpha");
+    let directory = repo.root.join("plugins/alpha/skills/alpha");
+    for interpreter in ["python", "python3", "python3.14"] {
+        repo.write(
+            "plugins/alpha/skills/alpha/check.py",
+            &format!("#!/usr/bin/env {interpreter}\nraise RuntimeError('must never execute')\n"),
+        );
+        source::payloads(&directory, &repo.root).unwrap();
+    }
+    for contents in [
+        "#!/usr/bin/env node\nprint('wrong interpreter')\n",
+        "#!/usr/bin/env python3\nbreak\n",
+        "#!/usr/bin/env python3.\npass\n",
+    ] {
+        repo.write("plugins/alpha/skills/alpha/check.py", contents);
+        assert!(source::payloads(&directory, &repo.root).is_err());
     }
 }

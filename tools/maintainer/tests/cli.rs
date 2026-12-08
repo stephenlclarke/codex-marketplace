@@ -563,3 +563,146 @@ fn native_tool_archives_reject_links_missing_executables_and_overwrites() {
     assert_eq!(fs::read_to_string(target.join("zig")).unwrap(), "fixture");
     assert!(operations::unpack_zig(&temporary.path().join("bad"), b"invalid archive").is_err());
 }
+
+#[test]
+fn deployed_cost_baseline_uses_only_dedicated_vendor_environment_and_redacts_failures() {
+    let temporary = temp_root();
+    let root = temporary.path();
+    let folder = root.join("build/tools/infracost-ci-2.1.12");
+    fs::create_dir_all(&folder).unwrap();
+    let vendor = folder.join("infracost-ci");
+    fs::write(&vendor,"#!/bin/sh\nset -eu\ntest \"$1\" = scan\ntest -z \"${AWS_SECRET_ACCESS_KEY:-}\"\ntest -z \"${GITHUB_TOKEN:-}\"\ntest \"${INFRACOST_CLI_AUTHENTICATION_TOKEN:-}\" = fixture\n").unwrap();
+    fs::set_permissions(&vendor, fs::Permissions::from_mode(0o755)).unwrap();
+    let output = success(
+        cli(root, &["cost-baseline"])
+            .env("AWS_DEPLOYMENT_CHANGED", "true")
+            .env("INFRACOST_CLI_AUTHENTICATION_TOKEN", "fixture")
+            .env("AWS_SECRET_ACCESS_KEY", "must-not-propagate")
+            .env("GITHUB_TOKEN", "must-not-propagate")
+            .output()
+            .unwrap(),
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("one pricing run"));
+    fs::write(vendor, "#!/bin/sh\nprintf 'fixture' >&2\nexit 1\n").unwrap();
+    let output = cli(root, &["cost-baseline"])
+        .env("AWS_DEPLOYMENT_CHANGED", "true")
+        .env("INFRACOST_CLI_AUTHENTICATION_TOKEN", "fixture")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("fixture"));
+    initialized(root);
+    fs::create_dir_all(root.join("infra")).unwrap();
+    fs::write(root.join("infra/main.tf"), "# fixture").unwrap();
+    commit(root, "chore: test inputs");
+    let (_, _, fingerprint) = costs::pricing_inputs(root, root, root).unwrap();
+    assert!(fingerprint.starts_with("<!-- infracost-inputs:"));
+    let tree = git(root, &["rev-parse", "HEAD:infra"]);
+    assert_eq!(fingerprint.matches(tree.trim()).count(), 2);
+    let data = b"verified fixture";
+    let checksum = format!("{:x}", Sha256::digest(data));
+    install::verify_download(data, &checksum, 100).unwrap();
+    assert!(install::verify_download(data, &checksum, 1).is_err());
+    assert!(install::verify_download(b"tampered", &checksum, 100).is_err());
+}
+
+#[test]
+fn verification_http_client_preserves_challenge_bounds_bodies_and_sends_no_query_credentials() {
+    use marketplace_maintainer::operations::{HttpsProbe, Probe};
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let task = std::thread::spawn(move || {
+        for (index, stream) in listener.incoming().take(3).enumerate() {
+            let mut stream = stream.unwrap();
+            let mut buffer = [0; 4096];
+            let count = stream.read(&mut buffer).unwrap();
+            let input = String::from_utf8_lossy(&buffer[..count]);
+            if index == 0 {
+                assert!(input.starts_with("POST /mcp HTTP/1.1"));
+                assert!(input.contains("authorization: Bearer fixture-token"));
+                assert!(!input.contains("?"));
+                assert!(input.contains("application/json"));
+            }
+            let body = if index == 2 {
+                "x".repeat(65537)
+            } else {
+                "{}".into()
+            };
+            write!(stream,"HTTP/1.1 401 Unauthorized\r\nContent-Length: {}\r\nWWW-Authenticate: Bearer resource_metadata=fixture\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
+        }
+    });
+    let probe = HttpsProbe(
+        reqwest::blocking::Client::builder()
+            .no_proxy()
+            .build()
+            .unwrap(),
+    );
+    let url = format!("http://{address}/mcp");
+    let response = probe.request("POST", &url, Some("fixture-token")).unwrap();
+    assert_eq!(response.status, 401);
+    assert!(response.headers["www-authenticate"].contains("resource_metadata"));
+    probe.request("GET", &url, None).unwrap();
+    assert!(probe.request("GET", &url, None).is_err());
+    task.join().unwrap();
+    let strict = HttpsProbe(
+        reqwest::blocking::Client::builder()
+            .https_only(true)
+            .build()
+            .unwrap(),
+    );
+    assert!(strict.request("GET", &url, None).is_err());
+    let client = reqwest::blocking::Client::new();
+    let request = costs::repository_request(
+        &client,
+        "fixture-token",
+        "issues/10/comments",
+        "POST",
+        Some(&serde_json::json!({"body":"safe report"})),
+    )
+    .unwrap();
+    assert_eq!(
+        request.url().as_str(),
+        "https://api.github.com/repos/stephenlclarke/codex-marketplace/issues/10/comments"
+    );
+    assert_eq!(request.headers()["authorization"], "Bearer fixture-token");
+    assert!(
+        costs::repository_request(&client, "fixture-token", "../other-repo", "GET", None).is_err()
+    );
+    let request =
+        costs::repository_request(&client, "fixture-token", "issues/10/comments", "GET", None)
+            .unwrap();
+    assert!(request.body().is_none());
+}
+
+#[test]
+fn first_release_preparation_bootstraps_from_main_without_an_existing_release_branch() {
+    let temporary = temp_root();
+    let root = temporary.path();
+    initialized(root);
+    copy_skill(root);
+    let head = commit(root, "feat(publish-skill): add initial source");
+    let remote = temp_root();
+    git(remote.path(), &["init", "--bare"]);
+    git(
+        root,
+        &["remote", "add", "origin", remote.path().to_str().unwrap()],
+    );
+    git(root, &["push", "origin", "HEAD:refs/heads/main"]);
+    let file = root.join("outputs");
+    success(
+        cli(root, &["release-prepare"])
+            .env("GITHUB_OUTPUT", &file)
+            .output()
+            .unwrap(),
+    );
+    let output = fs::read_to_string(file).unwrap();
+    assert!(output.contains(&format!("source_head={head}")));
+    assert!(output.contains("release_prepared=true"));
+    let plan = source::load(&root.join("build/release-plan.json")).unwrap();
+    assert_eq!(plan["bootstrap"], true);
+    source::validate(root, false).unwrap();
+}

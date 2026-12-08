@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{Read, Write},
+    io::Write,
     path::{Path, PathBuf},
     process::Command,
     time::Duration,
@@ -38,25 +38,38 @@ impl Api {
 }
 impl Github for Api {
     fn request(&self, path: &str, method: &str, body: Option<&Value>) -> Result<Value> {
-        ensure!(github_path(path), "Unsupported repository API path");
-        let url = format!("https://api.github.com/repos/{REPOSITORY}/{path}");
-        let mut request = self
+        let request = repository_request(&self.client, &self.token, path, method, body)?;
+        let response = self
             .client
-            .request(method.parse()?, url)
-            .bearer_auth(&self.token)
-            .header("Accept", "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", "2022-11-28")
-            .header("User-Agent", "marketplace-maintainer");
-        if let Some(body) = body {
-            request = request.json(body);
-        }
-        let response = request.send().context("Repository API unavailable")?;
+            .execute(request)
+            .context("Repository API unavailable")?;
         ensure!(
             response.status().is_success(),
             "Repository API rejected the operation"
         );
         Ok(response.json()?)
     }
+}
+/// Build only fixed-repository requests after strict relative-path validation.
+pub fn repository_request(
+    client: &Client,
+    token: &str,
+    path: &str,
+    method: &str,
+    body: Option<&Value>,
+) -> Result<reqwest::blocking::Request> {
+    ensure!(github_path(path), "Unsupported repository API path");
+    let url = format!("https://api.github.com/repos/{REPOSITORY}/{path}");
+    let mut request = client
+        .request(method.parse()?, url)
+        .bearer_auth(token)
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .header("User-Agent", "marketplace-maintainer");
+    if let Some(body) = body {
+        request = request.json(body);
+    }
+    Ok(request.build()?)
 }
 pub fn archive_target(os: &str, architecture: &str) -> Result<(&'static str, &'static str)> {
     // Public SHA-256 values from the pinned official Infracost CI release.
@@ -122,20 +135,10 @@ pub fn ensure_binary(root: &Path) -> Result<PathBuf> {
         return Ok(binary);
     }
     let (name, checksum) = archive_target(std::env::consts::OS, std::env::consts::ARCH)?;
-    let client = Client::builder()
-        .timeout(Duration::from_secs(60))
-        .redirect(Policy::limited(5))
-        .https_only(true)
-        .build()?;
-    let response=client.get(format!("https://github.com/infracost/ci/releases/download/v{VERSION}/infracost-ci_{name}.tar.gz")).send()?;
-    ensure!(
-        response.status().is_success(),
-        "Pricing CLI download failed"
+    let url = format!(
+        "https://github.com/infracost/ci/releases/download/v{VERSION}/infracost-ci_{name}.tar.gz"
     );
-    let mut bytes = Vec::new();
-    response
-        .take(64 * 1024 * 1024 + 1)
-        .read_to_end(&mut bytes)?;
+    let bytes = crate::install::verified_download(&url, checksum, 64 * 1024 * 1024, 5)?;
     extract_archive(&bytes, checksum, &binary)?;
     Ok(binary)
 }
@@ -329,19 +332,26 @@ pub fn pr(root: &Path) -> Result<()> {
         },
         &Api::from_environment()?,
         || {
-            let base = PathBuf::from(env("COST_BASE_PATH")?).canonicalize()?;
-            let head = PathBuf::from(env("COST_HEAD_PATH")?).canonicalize()?;
-            let month = crate::run(root, "date", &["-u", "+%Y-%m"])?;
-            let fingerprint = format!(
-                "<!-- infracost-inputs:{}:{}:{} -->",
-                month.trim(),
-                git(&base, &["rev-parse", "HEAD:infra"])?.trim(),
-                git(&head, &["rev-parse", "HEAD:infra"])?.trim()
-            );
-            Ok((base, head, fingerprint))
+            pricing_inputs(
+                root,
+                Path::new(&env("COST_BASE_PATH")?),
+                Path::new(&env("COST_HEAD_PATH")?),
+            )
         },
         |args| run_vendor(root, args),
     )
+}
+pub fn pricing_inputs(root: &Path, base: &Path, head: &Path) -> Result<(PathBuf, PathBuf, String)> {
+    let base = base.canonicalize()?;
+    let head = head.canonicalize()?;
+    let month = crate::run(root, "date", &["-u", "+%Y-%m"])?;
+    let fingerprint = format!(
+        "<!-- infracost-inputs:{}:{}:{} -->",
+        month.trim(),
+        git(&base, &["rev-parse", "HEAD:infra"])?.trim(),
+        git(&head, &["rev-parse", "HEAD:infra"])?.trim()
+    );
+    Ok((base, head, fingerprint))
 }
 /// All quota, trust, cache and publication decisions are testable without a vendor run.
 pub struct PrContext<'a> {
