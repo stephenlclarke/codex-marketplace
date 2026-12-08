@@ -76,5 +76,9 @@ resource "aws_s3_bucket_lifecycle_configuration" "state" {
       days          = 30
       storage_class = "INTELLIGENT_TIERING"
     }
+    noncurrent_version_transition {
+      noncurrent_days = 30
+      storage_class   = "INTELLIGENT_TIERING"
+    }
   }
 }

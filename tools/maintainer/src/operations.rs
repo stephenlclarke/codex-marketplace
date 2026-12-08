@@ -657,6 +657,24 @@ pub fn unpack_zig(target: &Path, data: &[u8]) -> Result<()> {
 
 /// Reconcile the disposable prototype directly into the desired serverless stack.
 pub fn deploy(root: &Path) -> Result<()> {
+    let plan = crate::json(
+        root,
+        "aws",
+        &[
+            "freetier",
+            "get-account-plan-state",
+            "--region",
+            "us-east-1",
+            "--output",
+            "json",
+        ],
+    )?;
+    ensure!(
+        plan["accountId"] == "426770175389"
+            && plan["accountPlanType"] == "FREE"
+            && plan["accountPlanStatus"] == "ACTIVE",
+        "Deployment requires the authorised AWS account's active free plan"
+    );
     crate::run(
         root,
         "terraform",

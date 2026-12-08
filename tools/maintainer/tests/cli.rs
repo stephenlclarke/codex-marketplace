@@ -420,7 +420,7 @@ esac"#,
     fake(
         root,
         "aws",
-        r#"if [ "$2" = list-objects-v2 ]; then cat objects.json; elif [ "$2" = delete-object ]; then printf '%s\n' "$*" >> deleted; else exit 1; fi"#,
+        r#"if [ "$1" = freetier ]; then printf '%s' '{"accountId":"426770175389","accountPlanType":"FREE","accountPlanStatus":"ACTIVE"}'; elif [ "$2" = list-objects-v2 ]; then cat objects.json; elif [ "$2" = delete-object ]; then printf '%s\n' "$*" >> deleted; else exit 1; fi"#,
     );
     let mut command = cli(root, &["deploy"]);
     with_tools(&mut command, &tools);
