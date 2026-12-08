@@ -9,12 +9,6 @@ resource "random_password" "origin" {
   length  = 48
   special = false
 }
-data "aws_ec2_managed_prefix_list" "cloudfront" {
-  name = "com.amazonaws.global.cloudfront.origin-facing"
-}
-data "aws_ip_ranges" "cloudfront" {
-  services = ["CLOUDFRONT_ORIGIN_FACING"]
-}
 resource "aws_acm_certificate" "viewer" {
   provider          = aws.edge
   domain_name       = local.hostname
@@ -141,13 +135,14 @@ resource "aws_cloudfront_distribution" "mcp" {
     }
   }
   default_cache_behavior {
-    target_origin_id         = "marketplace-instance"
-    viewer_protocol_policy   = "https-only"
-    allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
-    cached_methods           = ["GET", "HEAD"]
-    cache_policy_id          = data.aws_cloudfront_cache_policy.disabled.id
-    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.viewer.id
-    compress                 = false
+    target_origin_id           = "marketplace-instance"
+    viewer_protocol_policy     = "https-only"
+    allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    cached_methods             = ["GET", "HEAD"]
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.mcp.id
+    cache_policy_id            = data.aws_cloudfront_cache_policy.disabled.id
+    origin_request_policy_id   = data.aws_cloudfront_origin_request_policy.viewer.id
+    compress                   = false
   }
   restrictions {
     geo_restriction { restriction_type = "none" }
@@ -157,7 +152,7 @@ resource "aws_cloudfront_distribution" "mcp" {
     ssl_support_method       = "sni-only"
     minimum_protocol_version = "TLSv1.2_2025"
   }
-  depends_on = [porkbun_dns_record.origin]
+  depends_on = [porkbun_dns_record.origin, aws_apigatewayv2_api_mapping.origin, aws_lambda_permission.gateway, aws_apigatewayv2_route.mcp, aws_apigatewayv2_route.public]
 }
 output "edge_distribution_id" { value = aws_cloudfront_distribution.mcp.id }
 
@@ -214,3 +209,33 @@ resource "aws_cloudwatch_log_delivery" "cloudfront" {
   ]
 }
 output "cloudfront_audit_log_group" { value = aws_cloudwatch_log_group.cloudfront.name }
+
+# Gateway authentication failures occur before Lambda. Always publish the same
+# MCP OAuth challenge so clients can discover the protected resource reliably.
+resource "aws_cloudfront_response_headers_policy" "mcp" {
+  provider = aws.edge
+  name     = "personal-marketplace-security"
+  custom_headers_config {
+    items {
+      header   = "WWW-Authenticate"
+      value    = "Bearer resource_metadata=\"https://${local.hostname}/.well-known/oauth-protected-resource\", scope=\"${local.resource_uri}/read\""
+      override = true
+    }
+    items {
+      header   = "Cache-Control"
+      value    = "no-store"
+      override = true
+    }
+  }
+  security_headers_config {
+    content_type_options { override = true }
+    referrer_policy {
+      referrer_policy = "no-referrer"
+      override        = true
+    }
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      override                   = true
+    }
+  }
+}

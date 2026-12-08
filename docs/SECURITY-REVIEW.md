@@ -8,21 +8,13 @@ Reviewed on 8 December 2026 against the current service and CI boundaries. The R
 - State and artifact storage enforce HTTPS. Both buckets send best-effort S3 access logs to a separate encrypted private bucket with 90-day retention. The log destination does not log to itself because that would generate recursive logs.
 - The origin certificate check waits for initial certificate issuance without disabling certificate or hostname verification. The readiness check still fails if a valid certificate cannot be obtained.
 
-## Local CLI findings
+## Maintainer authority boundary
 
-The reported LLM argument/path findings in `build_catalogue.py`, `candidate_check.py`, `check_secrets.py`, `conventional_commits.py`, `create_skill_tags.py`, `install_smoke_test.py`, `prepare_release.py` `release_marker.py` and `configure_submissions.py` do not cross the MCP trust boundary. These are owner-run or trusted-CI maintenance commands. Their explicit file, executable and Git-ref arguments are intentionally controlled by that local operator. Subprocesses use argument lists without shell interpolation. The server does not import or expose these command runners to remote callers.
+Repository-owned Python tools and their dependencies have been replaced by Rust. The owner CLI in `tools/maintainer` is never exposed through MCP. It uses explicit argument lists and suppresses sensitive command diagnostics. Pricing gets a dedicated token and selected metadata; it does not receive deployment or VCS credentials. GitHub API paths are bounded to the fixed repository's expected comment and diff routes.
 
-Those findings are reviewed as false positives for the deployed service. They are not a claim that it is safe to run arbitrary commands suggested by an untrusted chat. The Rust submission tool validates bounded skill fields and generates fixed paths in its own boundary. It does not expose these helpers as generic command-execution tools.
+## Infrastructure corrections
 
-## Intentional deployment permissions
-
-The instance has a public IP so the requested small EC2-hosted MCP service can serve HTTPS without a paid load balancer or NAT gateway. Its inbound rules allow only HTTP certificate validation/redirects and authenticated HTTPS. SSH and the application port are closed. This public-address finding is accepted for that explicit design.
-
-The owner-only GitHub deployment role has regional EC2 provisioning permissions, including wildcard resources needed during creation and discovery. It is a privileged infrastructure identity, not an MCP-user identity. Trust is bound to the immutable repository identity and the protected deployment environment. Only the owner may publish or deploy; the role cannot edit IAM policies or its own identity. This broader EC2 provisioning scope is an accepted owner-deployment trade-off. Reassess it before delegating infrastructure administration or adding tenants. The runtime role only reads its artifact prefix and supports Session Manager.
-
-These decisions do not permit public submission, shared-token writes or direct publishing by another user. Future submission permission must be separate from both read access and infrastructure deployment.
-
-The local-CLI findings were marked false positive in SonarQube Cloud. The public-instance and privileged owner-deployment findings were accepted with the boundaries above. They were not hidden by disabling the security rules or excluding the source files. The storage controls are declared in `storage-security.tf` beside each stack. The deployed bucket policies and logging configuration were checked through the AWS API: both source buckets deny insecure transport and log to the audit bucket. Remaining cross-file storage warnings and workflow warnings were reviewed against those controls. The audit destination intentionally does not log to itself, to prevent recursive log generation.
+The disposable public EC2 prototype is replaced by Lambda/API Gateway. The public-IP finding is addressed by removing that resource, rather than hiding the rule. Default service/environment tags meet the cost policy. Service-package lifecycle rules abort unfinished uploads and tier retained packages without expiring completed rollback artefacts. Runtime IAM is separate from privileged owner deployment IAM.
 
 ## Edge provisioning and logging
 

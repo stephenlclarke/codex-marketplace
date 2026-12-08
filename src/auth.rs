@@ -82,6 +82,20 @@ impl CognitoVerifier {
         );
         Ok(verifier)
     }
+    /// Lambda execution environments can freeze background tasks between invokes.
+    pub async fn refresh_for_request(&self) -> Result<()> {
+        let due = self
+            .keys
+            .read()
+            .map_err(|_| anyhow::anyhow!("identity key cache unavailable"))?
+            .refreshed
+            .elapsed()
+            >= Duration::from_secs(300);
+        if due {
+            self.refresh_once(&key_client()?).await?;
+        }
+        Ok(())
+    }
     async fn refresh_until_cancelled(
         self,
         client: reqwest::Client,

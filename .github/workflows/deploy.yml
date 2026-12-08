@@ -40,9 +40,6 @@ jobs:
           toolchain: 1.100.1
           components: rustfmt, clippy, llvm-tools-preview
           target: aarch64-unknown-linux-musl
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.14'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -55,12 +52,12 @@ jobs:
           aws-region: eu-north-1
           allowed-account-ids: '426770175389'
       - name: Set up deployment tools
-        run: make ci-deps PYTHON=python
+        run: make ci-deps
       - name: Deploy the published snapshot
         id: deployment
-        run: make aws-deploy PYTHON=python
+        run: make aws-deploy
       - name: Check the running MCP service
-        run: make aws-verify PYTHON=python
+        run: make aws-verify
   cost-baseline:
     needs: deploy
     if: needs.deploy.result == 'success' && needs.deploy.outputs.aws_changes == 'true'
@@ -74,8 +71,13 @@ jobs:
           repository: stephenlclarke/codex-marketplace
           ref: ${{ needs.deploy.outputs.deployed_sha }}
           persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          toolchain: 1.100.1
+      - name: Build the owner maintenance tool
+        run: make maintainer
       - name: Record the deployed AWS cost baseline
         env:
           AWS_DEPLOYMENT_CHANGED: ${{ needs.deploy.outputs.aws_changes }}
           INFRACOST_CLI_AUTHENTICATION_TOKEN: ${{ secrets.INFRACOST_CLI_AUTHENTICATION_TOKEN }}
-        run: make cost-baseline PYTHON=python3
+        run: make cost-baseline

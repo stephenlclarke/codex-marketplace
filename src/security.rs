@@ -103,7 +103,13 @@ pub async fn protect(
     next: Next,
 ) -> Response {
     let mut audit = AuditContext {
-        request_id: uuid::Uuid::new_v4().to_string(),
+        request_id: request
+            .extensions()
+            .get::<crate::audit::TransportIdentity>()
+            .map_or_else(
+                || uuid::Uuid::new_v4().to_string(),
+                |identity| identity.request_id.clone(),
+            ),
         route: match request.uri().path() {
             "/mcp" => "mcp",
             "/health" => "health",
@@ -258,6 +264,12 @@ fn record_rpc_summary(audit: &AuditContext, bytes: &[u8]) {
 }
 
 fn source_ip(request: &Request) -> Option<IpAddr> {
+    if let Some(identity) = request
+        .extensions()
+        .get::<crate::audit::TransportIdentity>()
+    {
+        return Some(identity.source_ip);
+    }
     let peer = request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()?

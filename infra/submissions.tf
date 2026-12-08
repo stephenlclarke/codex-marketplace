@@ -11,8 +11,9 @@ locals {
 
 # The value is owner-managed and is never read into Terraform state or a plan.
 resource "aws_iam_role_policy" "submission_app" {
-  name = "marketplace-submission-app"
-  role = aws_iam_role.instance.id
+  count = var.submission_app_enabled ? 1 : 0
+  name  = "marketplace-submission-app"
+  role  = aws_iam_role.runtime.id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [

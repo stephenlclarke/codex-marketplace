@@ -58,47 +58,32 @@ resource "aws_iam_role_policy" "deploy" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
-      { Effect = "Allow", Action = ["ec2:Describe*"], Resource = "*" },
       {
-        Effect = "Allow"
-        Action = [
-          "ec2:RunInstances", "ec2:TerminateInstances", "ec2:StartInstances", "ec2:StopInstances",
-          "ec2:CreateSecurityGroup", "ec2:DeleteSecurityGroup", "ec2:CreateTags", "ec2:DeleteTags",
-          "ec2:AuthorizeSecurityGroupIngress", "ec2:RevokeSecurityGroupIngress",
-          "ec2:AuthorizeSecurityGroupEgress", "ec2:RevokeSecurityGroupEgress",
-          "ec2:AllocateAddress", "ec2:ReleaseAddress", "ec2:AssociateAddress", "ec2:DisassociateAddress",
-          "ec2:ModifyInstanceAttribute", "ec2:ModifyInstanceCreditSpecification", "ec2:ModifyInstanceMetadataOptions"
-        ]
-        Resource  = "*"
-        Condition = { StringEquals = { "aws:RequestedRegion" = "eu-north-1" } }
+        Effect   = "Allow"
+        Action   = ["s3:CreateBucket", "s3:DeleteBucket", "s3:GetBucket*", "s3:ListBucket", "s3:PutBucketPolicy", "s3:DeleteBucketPolicy", "s3:PutBucketPublicAccessBlock", "s3:PutEncryptionConfiguration", "s3:PutBucketLogging", "s3:PutLifecycleConfiguration", "s3:PutBucketTagging"]
+        Resource = "arn:aws:s3:::${local.artifact_bucket}"
       },
-      { Effect = "Allow", Action = "s3:*", Resource = ["arn:aws:s3:::${local.artifact_bucket}", "arn:aws:s3:::${local.artifact_bucket}/*"] },
+      { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource = "arn:aws:s3:::${local.artifact_bucket}/server/*" },
       { Effect = "Allow", Action = ["s3:ListBucket", "s3:GetBucketLocation"], Resource = aws_s3_bucket.state.arn },
       { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "${aws_s3_bucket.state.arn}/hosting/terraform.tfstate" },
       { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource = "${aws_s3_bucket.state.arn}/hosting/terraform.tfstate.tflock" },
       {
-        Effect = "Allow"
-        Action = [
-          "iam:GetRole", "iam:CreateRole", "iam:DeleteRole", "iam:UpdateAssumeRolePolicy",
-          "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole",
-          "iam:GetRolePolicy", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:TagRole", "iam:UntagRole"
-        ]
-        Resource = local.instance_role
+        Effect   = "Allow"
+        Action   = ["iam:GetRole", "iam:CreateRole", "iam:DeleteRole", "iam:UpdateAssumeRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:GetRolePolicy", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:TagRole", "iam:UntagRole"]
+        Resource = "arn:aws:iam::426770175389:role/personal-marketplace-lambda"
       },
+      { Effect = "Allow", Action = "iam:PassRole", Resource = "arn:aws:iam::426770175389:role/personal-marketplace-lambda", Condition = { StringEquals = { "iam:PassedToService" = "lambda.amazonaws.com" } } },
       {
-        Effect    = "Allow", Action = ["iam:AttachRolePolicy", "iam:DetachRolePolicy"], Resource = local.instance_role
-        Condition = { ArnEquals = { "iam:PolicyARN" = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore" } }
+        Effect   = "Allow"
+        Action   = ["lambda:CreateFunction", "lambda:GetFunction", "lambda:GetFunctionConfiguration", "lambda:UpdateFunctionCode", "lambda:UpdateFunctionConfiguration", "lambda:DeleteFunction", "lambda:PublishVersion", "lambda:ListVersionsByFunction", "lambda:GetPolicy", "lambda:AddPermission", "lambda:RemovePermission", "lambda:ListTags", "lambda:TagResource", "lambda:UntagResource", "lambda:GetFunctionConcurrency", "lambda:PutFunctionConcurrency", "lambda:DeleteFunctionConcurrency"]
+        Resource = ["arn:aws:lambda:eu-north-1:426770175389:function:personal-marketplace-mcp", "arn:aws:lambda:eu-north-1:426770175389:function:personal-marketplace-mcp:*"]
       },
       {
         Effect   = "Allow"
-        Action   = ["iam:GetInstanceProfile", "iam:CreateInstanceProfile", "iam:DeleteInstanceProfile", "iam:AddRoleToInstanceProfile", "iam:RemoveRoleFromInstanceProfile", "iam:TagInstanceProfile", "iam:UntagInstanceProfile"]
-        Resource = local.profile
+        Action   = ["apigateway:GET", "apigateway:POST", "apigateway:PUT", "apigateway:PATCH", "apigateway:DELETE"]
+        Resource = ["arn:aws:apigateway:eu-north-1::/apis", "arn:aws:apigateway:eu-north-1::/apis/*", "arn:aws:apigateway:eu-north-1::/domainnames", "arn:aws:apigateway:eu-north-1::/domainnames/*", "arn:aws:apigateway:eu-north-1::/tags/*"]
       },
-      { Effect = "Allow", Action = "iam:PassRole", Resource = local.instance_role, Condition = { StringEquals = { "iam:PassedToService" = "ec2.amazonaws.com" } } },
-      { Effect = "Allow", Action = "ssm:GetParameter", Resource = "arn:aws:ssm:eu-north-1::parameter/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64" },
-      { Effect = "Allow", Action = ["ssm:DescribeInstanceInformation", "ssm:GetCommandInvocation"], Resource = "*" },
-      { Effect = "Allow", Action = "ssm:SendCommand", Resource = "arn:aws:ssm:eu-north-1::document/AWS-RunShellScript" },
-      { Effect = "Allow", Action = "ssm:SendCommand", Resource = "arn:aws:ec2:eu-north-1:426770175389:instance/*", Condition = { StringEquals = { "ssm:resourceTag/Project" = "personal-marketplace" } } }
+      { Effect = "Allow", Action = ["logs:FilterLogEvents", "logs:GetLogEvents", "logs:DescribeLogStreams"], Resource = ["arn:aws:logs:eu-north-1:426770175389:log-group:/personal-marketplace/audit:*", "arn:aws:logs:eu-north-1:426770175389:log-group:/personal-marketplace/gateway:*"] }
     ]
   })
 }

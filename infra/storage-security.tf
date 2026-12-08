@@ -14,3 +14,18 @@ resource "aws_s3_bucket_logging" "artifacts" {
   target_bucket = "personal-marketplace-audit-${var.account_id}"
   target_prefix = "artifacts/"
 }
+
+# Retain every published artefact for rollback; only unfinished uploads expire.
+resource "aws_s3_bucket_lifecycle_configuration" "artifacts" {
+  bucket = aws_s3_bucket.artifacts.id
+  rule {
+    id     = "retain-release-artefacts-efficiently"
+    status = "Enabled"
+    filter { prefix = "server/" }
+    abort_incomplete_multipart_upload { days_after_initiation = 7 }
+    transition {
+      days          = 30
+      storage_class = "INTELLIGENT_TIERING"
+    }
+  }
+}

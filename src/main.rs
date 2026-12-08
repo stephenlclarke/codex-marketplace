@@ -39,14 +39,27 @@ async fn main() -> Result<()> {
     let mut config = Config::load(
         Path::new(&env::var("MARKETPLACE_CATALOGUE").context("MARKETPLACE_CATALOGUE is required")?),
         hostname,
-        verifier,
+        verifier.clone(),
         identity,
         enrolment.to_string(),
     )?;
     if let Ok(path) = env::var("MARKETPLACE_SUBMISSION_APP") {
         config.proposals = Some(marketplace::submissions::Proposals::load(Path::new(&path))?);
     }
+    if env::var("MARKETPLACE_SUBMISSION_APP_ENABLED").as_deref() == Ok("true") {
+        config.proposals = Some(marketplace::lambda::proposals_from_ssm().await?);
+    }
+    let lambda_origin = if env::var_os("AWS_LAMBDA_RUNTIME_API").is_some() {
+        Some(marketplace::lambda::Origin::from_environment(
+            config.hostname.clone(),
+        )?)
+    } else {
+        None
+    };
     let router = marketplace::router(config, cancellation.child_token())?;
+    if let Some(origin) = lambda_origin {
+        return marketplace::lambda::serve(router, origin, verifier).await;
+    }
     let listener = tokio::net::TcpListener::bind("127.0.0.1:8000")
         .await
         .context("bind loopback listener")?;

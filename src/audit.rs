@@ -10,6 +10,13 @@ use serde::Serialize;
 
 use crate::auth::Principal;
 
+/// Transport identity supplied by the verified AWS event adapter, never headers.
+#[derive(Clone)]
+pub struct TransportIdentity {
+    pub request_id: String,
+    pub source_ip: IpAddr,
+}
+
 #[derive(Serialize)]
 pub struct AuditEvent {
     pub timestamp_ms: u128,

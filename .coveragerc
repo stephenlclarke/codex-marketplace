@@ -1,7 +1,0 @@
-[run]
-relative_files = True
-
-[paths]
-scripts =
-    scripts
-    */marketplace/scripts

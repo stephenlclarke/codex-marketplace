@@ -84,11 +84,14 @@ pub struct Proposals {
 
 impl Proposals {
     pub fn load(path: &Path) -> Result<Arc<Self>> {
-        let bytes = std::fs::read(path)?;
+        Self::from_bytes(&std::fs::read(path)?)
+    }
+
+    pub fn from_bytes(bytes: &[u8]) -> Result<Arc<Self>> {
         if bytes.len() > 16_384 {
             bail!("submission App configuration is too large");
         }
-        let config: AppConfig = serde_json::from_slice(&bytes)?;
+        let config: AppConfig = serde_json::from_slice(bytes)?;
         Ok(Arc::new(Self {
             app: GitHubApp::new(config)?,
             limits: RateLimit::new(3, 1024),

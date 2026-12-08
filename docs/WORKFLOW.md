@@ -16,7 +16,7 @@ Publishing runs in the protected `marketplace-release` environment. Before submi
 
 ## Retire and restore
 
-Delete a skill in its own breaking-change pull request. CI removes its entry, retains the immutable tags and generates the retirement record. Consumers never infer retirement from a missing file alone. The synchroniser blocks downgrades, preserves disabled plugins and requires reliable installation state.
+Delete a skill in its own breaking-change pull request. CI removes its entry, retains the immutable tags and generates the retirement record. Consumers never infer retirement from a missing file alone.
 
 For rollback, run `rollback.yml` with a known-good skill tag and reason. It checks the tag and records the reference. Restore the tagged canonical source through a new pull request. Rollback never rewrites a release tag or bypasses normal versioning.
 

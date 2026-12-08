@@ -19,11 +19,6 @@ variable "subdomain" {
 }
 locals { hostname = "${var.subdomain}.${var.domain}" }
 
-resource "aws_eip" "server" {
-  domain   = "vpc"
-  instance = aws_instance.server.id
-  tags     = { Name = "personal-marketplace-mcp" }
-}
 resource "porkbun_dns_record" "mcp" {
   domain     = var.domain
   subdomain  = var.subdomain
@@ -33,29 +28,13 @@ resource "porkbun_dns_record" "mcp" {
   notes      = "Managed by personal marketplace Terraform"
   depends_on = [aws_wafv2_web_acl_logging_configuration.edge, aws_cloudwatch_log_delivery.cloudfront]
 }
-resource "aws_vpc_security_group_ingress_rule" "https" {
-  security_group_id = aws_security_group.server.id
-  ip_protocol       = "tcp"
-  from_port         = 443
-  to_port           = 443
-  prefix_list_id    = data.aws_ec2_managed_prefix_list.cloudfront.id
-  description       = "Only CloudFront may reach the HTTPS origin"
-}
-resource "aws_vpc_security_group_ingress_rule" "acme" {
-  security_group_id = aws_security_group.server.id
-  ip_protocol       = "tcp"
-  from_port         = 80
-  to_port           = 80
-  cidr_ipv4         = "0.0.0.0/0"
-  description       = "ACME HTTP validation and redirect to HTTPS"
-}
 output "mcp_url" { value = "https://${local.hostname}/mcp" }
 
 resource "porkbun_dns_record" "origin" {
   domain    = var.domain
   subdomain = "origin-${var.subdomain}"
-  type      = "A"
-  content   = aws_eip.server.public_ip
+  type      = "CNAME"
+  content   = aws_apigatewayv2_domain_name.origin.domain_name_configuration[0].target_domain_name
   ttl       = 600
-  notes     = "Restricted marketplace origin; HTTPS accepts only CloudFront"
+  notes     = "Marketplace API origin; private header and OAuth enforced"
 }

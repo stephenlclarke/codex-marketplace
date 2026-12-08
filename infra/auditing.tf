@@ -3,8 +3,8 @@ resource "aws_cloudwatch_log_group" "audit" {
   retention_in_days = 90
   skip_destroy      = true
 }
-resource "aws_iam_role_policy" "audit" {
-  role = aws_iam_role.instance.id
+resource "aws_iam_role_policy" "runtime_audit" {
+  role = aws_iam_role.runtime.id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{

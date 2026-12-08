@@ -19,8 +19,13 @@ resource "aws_iam_role_policy" "security_deploy" {
       },
       {
         Effect   = "Allow"
-        Action   = ["cloudfront:CreateDistribution", "cloudfront:CreateDistributionWithTags", "cloudfront:Get*", "cloudfront:List*", "cloudfront:UpdateDistribution", "cloudfront:DeleteDistribution", "cloudfront:TagResource", "cloudfront:UntagResource"]
+        Action   = ["cloudfront:CreateDistribution", "cloudfront:CreateDistributionWithTags", "cloudfront:CreateResponseHeadersPolicy", "cloudfront:List*", "cloudfront:GetCachePolicy", "cloudfront:GetOriginRequestPolicy"]
         Resource = "*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["cloudfront:GetDistribution", "cloudfront:GetDistributionConfig", "cloudfront:UpdateDistribution", "cloudfront:DeleteDistribution", "cloudfront:ListTagsForResource", "cloudfront:TagResource", "cloudfront:UntagResource", "cloudfront:GetResponseHeadersPolicy", "cloudfront:GetResponseHeadersPolicyConfig", "cloudfront:UpdateResponseHeadersPolicy", "cloudfront:DeleteResponseHeadersPolicy"]
+        Resource = ["arn:aws:cloudfront::426770175389:distribution/*", "arn:aws:cloudfront::426770175389:response-headers-policy/*"]
       },
       {
         Effect    = "Allow"
@@ -36,9 +41,14 @@ resource "aws_iam_role_policy" "security_deploy" {
       },
       {
         Effect    = "Allow"
-        Action    = ["acm:RequestCertificate", "acm:DescribeCertificate", "acm:DeleteCertificate", "acm:AddTagsToCertificate", "acm:RemoveTagsFromCertificate", "acm:ListTagsForCertificate", "acm:ListCertificates"]
+        Action    = ["acm:RequestCertificate", "acm:ListCertificates"]
         Resource  = "*"
-        Condition = { StringEquals = { "aws:RequestedRegion" = "us-east-1" } }
+        Condition = { StringEquals = { "aws:RequestedRegion" = ["eu-north-1", "us-east-1"] } }
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["acm:DescribeCertificate", "acm:DeleteCertificate", "acm:AddTagsToCertificate", "acm:RemoveTagsFromCertificate", "acm:ListTagsForCertificate"]
+        Resource = ["arn:aws:acm:eu-north-1:426770175389:certificate/*", "arn:aws:acm:us-east-1:426770175389:certificate/*"]
       },
       {
         Effect   = "Deny"
@@ -62,6 +72,12 @@ resource "aws_iam_role_policy" "security_deploy" {
         Action    = "iam:CreateServiceLinkedRole"
         Resource  = "arn:aws:iam::426770175389:role/aws-service-role/wafv2.amazonaws.com/AWSServiceRoleForWAFV2Logging"
         Condition = { StringEquals = { "iam:AWSServiceName" = "wafv2.amazonaws.com" } }
+      },
+      {
+        Effect    = "Allow"
+        Action    = "iam:CreateServiceLinkedRole"
+        Resource  = "arn:aws:iam::426770175389:role/aws-service-role/ops.apigateway.amazonaws.com/AWSServiceRoleForAPIGateway"
+        Condition = { StringEquals = { "iam:AWSServiceName" = "ops.apigateway.amazonaws.com" } }
       },
       {
         Effect   = "Allow"

@@ -2,6 +2,7 @@ pub mod audit;
 pub mod auth;
 pub mod catalogue;
 pub mod icons;
+pub mod lambda;
 mod rate_limit;
 mod security;
 pub mod submissions;
@@ -125,7 +126,7 @@ pub fn router(config: Config, cancellation: CancellationToken) -> Result<Router>
         )))
 }
 
-/// Run the same loopback transport used by production, with graceful shutdown.
+/// Run the loopback development transport with graceful shutdown.
 pub async fn serve(
     listener: tokio::net::TcpListener,
     router: Router,

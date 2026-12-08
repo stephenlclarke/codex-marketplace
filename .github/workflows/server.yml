@@ -20,14 +20,11 @@ jobs:
           toolchain: 1.100.1
           components: rustfmt, clippy, llvm-tools-preview
           target: aarch64-unknown-linux-musl
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.14'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - run: make ci-deps PYTHON=python
-      - run: make server-check PYTHON=python
+      - run: make ci-deps
+      - run: make server-check
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: 1.17.2
