@@ -12,8 +12,6 @@ provider "aws" {
 locals {
   state_bucket    = "personal-marketplace-state-426770175389"
   artifact_bucket = "personal-marketplace-426770175389-eu-north-1"
-  instance_role   = "arn:aws:iam::426770175389:role/personal-marketplace-instance"
-  profile         = "arn:aws:iam::426770175389:instance-profile/personal-marketplace-instance"
 }
 resource "aws_s3_bucket" "state" {
   bucket = local.state_bucket
@@ -84,6 +82,13 @@ resource "aws_iam_role_policy" "deploy" {
         Effect   = "Allow"
         Action   = ["apigateway:GET", "apigateway:POST", "apigateway:PUT", "apigateway:PATCH", "apigateway:DELETE"]
         Resource = ["arn:aws:apigateway:eu-north-1::/apis", "arn:aws:apigateway:eu-north-1::/apis/*", "arn:aws:apigateway:eu-north-1::/domainnames", "arn:aws:apigateway:eu-north-1::/domainnames/*", "arn:aws:apigateway:eu-north-1::/tags/*"]
+      },
+      # HTTP API CreateStage checks this literal action on its stage collection,
+      # in addition to POST and the encoded /tags route permissions.
+      {
+        Effect   = "Allow"
+        Action   = "apigateway:TagResource"
+        Resource = ["arn:aws:apigateway:eu-north-1::/apis/*/stages", "arn:aws:apigateway:eu-north-1::/apis/*/stages/*"]
       },
       { Effect = "Allow", Action = ["logs:FilterLogEvents", "logs:GetLogEvents", "logs:DescribeLogStreams"], Resource = ["arn:aws:logs:eu-north-1:426770175389:log-group:/personal-marketplace/audit:*", "arn:aws:logs:eu-north-1:426770175389:log-group:/personal-marketplace/gateway:*"] }
     ]

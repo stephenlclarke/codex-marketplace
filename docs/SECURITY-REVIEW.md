@@ -14,7 +14,7 @@ Repository-owned Python tools and their dependencies have been replaced by Rust.
 
 ## Infrastructure corrections
 
-The disposable public EC2 prototype is replaced by Lambda/API Gateway. The public-IP finding is addressed by removing that resource, rather than hiding the rule. Default service/environment tags meet the cost policy. Service-package lifecycle rules abort unfinished uploads and tier retained packages without expiring completed rollback artefacts. Runtime IAM is separate from privileged owner deployment IAM.
+The deployed service uses Lambda/API Gateway. The prototype instance, root disk, public address, security group and instance identity were retired only after live code, HTTPS, authentication boundaries, origin blocking and all four audit log deliveries were verified on 8 December 2026. Default service/environment tags meet the cost policy. Service-package lifecycle rules abort unfinished uploads and tier retained packages without expiring completed rollback artefacts. Runtime IAM is separate from privileged owner deployment IAM.
 
 ## Edge provisioning and logging
 

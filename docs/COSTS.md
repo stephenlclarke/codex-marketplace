@@ -10,6 +10,8 @@ The dedicated, non-expiring CLI v2 token is named `xyzzy.engineering` in Infraco
 
 The CLI version and official release archive checksums are pinned. It receives only its pricing token and selected CI metadata. Vendor diagnostics are captured to prevent accidental display of other credentials. GitHub comment updates use the job's separate, repository-scoped token. No AWS deployment identity is available to the pricing job.
 
+Baseline uploads retain GitHub's branch name and ref type. The ref type is needed for Infracost to recognise the branch in a detached release checkout. Tests check this metadata boundary while ensuring AWS credentials and the GitHub token remain excluded.
+
 Owner workflow permissions and normal branch protection control changes to this integration. Do not run credential-backed checks against untrusted workflow or helper changes. A failed pricing run fails its cost job; it does not invent a result.
 
 References: [Infracost GitHub Actions integration](https://www.infracost.io/docs/integrations/github_actions/), [pricing and allowance](https://www.infracost.io/pricing), [AWS hosting estimate](AWS-HOSTING.md).

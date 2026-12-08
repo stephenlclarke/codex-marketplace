@@ -680,7 +680,7 @@ pub fn validate_authentication_plan(plan: &Value) -> Result<()> {
     Ok(())
 }
 
-/// Reconcile the disposable prototype directly into the desired serverless stack.
+/// Apply the desired serverless stack from the validated saved plan.
 pub fn deploy(root: &Path) -> Result<()> {
     let plan = crate::json(
         root,
