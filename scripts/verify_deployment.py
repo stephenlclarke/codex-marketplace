@@ -15,10 +15,18 @@ systemctl is-active marketplace caddy
 python3.12 - <<'PY'
 import json
 from pathlib import Path
+import socket
+import ssl
 import urllib.request
 
 env = dict(line.split('=', 1) for line in Path('/etc/marketplace.env').read_text().splitlines())
-url = 'https://' + env['MARKETPLACE_PUBLIC_HOST'] + '/mcp'
+hostname = env['MARKETPLACE_PUBLIC_HOST']
+url = 'https://' + hostname + '/mcp'
+with socket.create_connection((hostname, 443), timeout=15) as connection:
+    with ssl.create_default_context().wrap_socket(connection, server_hostname=hostname) as tls:
+        certificate = tls.getpeercert()
+        print(json.dumps({'tls': tls.version(), 'issuer': certificate['issuer'],
+                          'expires': certificate['notAfter']}))
 headers = {'Authorization': 'Bearer ' + env['MARKETPLACE_MCP_TOKEN'],
            'Content-Type': 'application/json',
            'Accept': 'application/json, text/event-stream'}
@@ -86,6 +94,9 @@ def main() -> None:
     health = endpoint.removesuffix("/mcp") + "/health"
     with urllib.request.urlopen(health, timeout=15) as response:
         assert json.load(response) == {"status": "ok"}
+        assert response.headers.get("Strict-Transport-Security") == "max-age=31536000"
+        assert response.headers.get("X-Content-Type-Options") == "nosniff"
+        assert response.headers.get("Cache-Control") == "no-store"
     try:
         urllib.request.urlopen(endpoint, timeout=15)
     except urllib.error.HTTPError as error:

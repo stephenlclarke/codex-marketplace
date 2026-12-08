@@ -83,6 +83,7 @@ def create_app(catalogue: Catalogue, token: str, hostname: str = "localhost") ->
     )
     return BearerAuth(server.streamable_http_app(
         stateless_http=True, json_response=True, transport_security=transport,
+        max_request_body_size=65536,
     ), token)
 
 

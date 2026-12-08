@@ -49,7 +49,7 @@ test:
 	COVERAGE_FILE="$(CURDIR)/.coverage" $(PYTHON) -m coverage combine
 	COVERAGE_FILE="$(CURDIR)/.coverage" $(PYTHON) -m coverage report --fail-under=$(COVERAGE_MINIMUM)
 
-security:
+security: dependency-audit
 	$(PYTHON) scripts/check_secrets.py --scanner "$(DETECT_SECRETS)"
 
 candidate:
@@ -89,6 +89,7 @@ infra-check:
 	terraform -chdir=infra validate
 
 infra-plan:
+	mkdir -p build
 	terraform -chdir=infra plan -out=../build/infra.tfplan
 
 .PHONY: deployment-catalogue
@@ -113,6 +114,7 @@ bootstrap-init:
 	terraform -chdir=infra/bootstrap init -input=false
 
 bootstrap-plan:
+	mkdir -p build
 	terraform -chdir=infra/bootstrap plan -out=../../build/bootstrap.tfplan
 
 bootstrap-apply:
@@ -141,3 +143,8 @@ pr-check:
 
 rollback-reference:
 	bash scripts/rollback_reference.sh
+
+.PHONY: dependency-audit
+dependency-audit:
+	$(PYTHON) -m pip_audit --disable-pip --require-hashes --cache-dir build/pip-audit-cache -r requirements-server.txt
+	npm audit --audit-level=high

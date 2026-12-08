@@ -38,3 +38,5 @@ AWS infrastructure uses one `t4g.micro`, an encrypted 8 GiB disk, a private S3 a
 - `make aws-deploy aws-verify`: deploy the published snapshot with Terraform, then check HTTPS, authentication and real tools.
 - [Release workflow](docs/WORKFLOW.md): publishing, retirement and rollback.
 - [Next steps](docs/ROADMAP.md): GitHub submissions and scheduled Bedrock jobs.
+
+See [service security](docs/SECURITY.md) for the authentication boundary, deployment controls and live checks.

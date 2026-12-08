@@ -14,6 +14,14 @@ import verify_deployment
 
 
 class DeploymentVerificationTests(unittest.TestCase):
+    def health_response(self):
+        response = io.BytesIO(b'{"status":"ok"}')
+        response.headers = {
+            "Strict-Transport-Security": "max-age=31536000",
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
+        }
+        return response
+
     def responses(self, status: str = "Success") -> list[str]:
         return [
             json.dumps({"instance_id": {"value": "i-example"}, "mcp_url": {"value": "https://mcp.example.test/mcp"}}),
@@ -32,7 +40,7 @@ class DeploymentVerificationTests(unittest.TestCase):
         error = urllib.error.HTTPError("https://example.test/mcp", 401, "Unauthorised", {}, None)
         with (
             mock.patch.object(verify_deployment, "command", side_effect=self.responses()) as command,
-            mock.patch.object(verify_deployment.urllib.request, "urlopen", side_effect=[io.BytesIO(b'{"status":"ok"}'), error]),
+            mock.patch.object(verify_deployment.urllib.request, "urlopen", side_effect=[self.health_response(), error]),
         ):
             verify_deployment.main()
         self.assertIn("i-example", command.call_args_list[2].args)
@@ -50,7 +58,7 @@ class DeploymentVerificationTests(unittest.TestCase):
     def test_an_unauthenticated_success_is_a_failure(self) -> None:
         with (
             mock.patch.object(verify_deployment, "command", side_effect=self.responses()),
-            mock.patch.object(verify_deployment.urllib.request, "urlopen", side_effect=[io.BytesIO(b'{"status":"ok"}'), io.BytesIO(b'{}')]),
+            mock.patch.object(verify_deployment.urllib.request, "urlopen", side_effect=[self.health_response(), io.BytesIO(b'{}')]),
         ):
             with self.assertRaisesRegex(RuntimeError, "Unauthenticated"):
                 verify_deployment.main()
@@ -59,7 +67,7 @@ class DeploymentVerificationTests(unittest.TestCase):
         error = urllib.error.HTTPError("https://example.test/mcp", 502, "Bad gateway", {}, None)
         with (
             mock.patch.object(verify_deployment, "command", side_effect=self.responses()),
-            mock.patch.object(verify_deployment.urllib.request, "urlopen", side_effect=[io.BytesIO(b'{"status":"ok"}'), error]),
+            mock.patch.object(verify_deployment.urllib.request, "urlopen", side_effect=[self.health_response(), error]),
         ):
             with self.assertRaises(urllib.error.HTTPError):
                 verify_deployment.main()

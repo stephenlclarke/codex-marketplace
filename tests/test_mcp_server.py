@@ -68,3 +68,19 @@ class McpServerTests(unittest.TestCase):
         self.path.write_text("[]")
         with self.assertRaisesRegex(ValueError, "object"):
             Catalogue(self.path)
+
+    def test_untrusted_origin_and_host_are_rejected_with_a_valid_token(self) -> None:
+        for extra, expected in (({"Origin": "https://untrusted.example"}, 403), ({"Host": "untrusted.example"}, 421)):
+            response = self.client.post("/mcp", headers={
+                "Authorization": f"Bearer {self.token}",
+                "Accept": "application/json, text/event-stream", **extra,
+            }, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+            self.assertEqual(response.status_code, expected)
+
+    def test_oversized_authenticated_requests_are_rejected(self) -> None:
+        response = self.client.post("/mcp", headers={
+            "Authorization": f"Bearer {self.token}",
+            "Accept": "application/json, text/event-stream",
+            "Content-Type": "application/json",
+        }, content=b" " * 65537)
+        self.assertEqual(response.status_code, 413)
