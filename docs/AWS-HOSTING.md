@@ -4,7 +4,7 @@ Terraform deploys the stateless Rust MCP service on ARM64 Lambda behind API Gate
 
 ## Deployment
 
-Only the owner can merge to `main`. The Make-driven publisher generates the checked release snapshot from that source. Its successful run triggers the protected AWS deployment workflow. That workflow builds the Rust bootstrap and catalogue, plans against the existing S3 backend, applies the saved plan, then verifies the actual Lambda code and HTTPS service. The old endpoint is disposable. Terraform forgets its exact resources without destroying them; the owner retires them only after Lambda code, HTTPS, authentication, origin controls and audit delivery are verified. Its package remains available until rollback cleanup.
+Only the owner can merge to `main`. The Make-driven publisher generates the checked release snapshot from that source. Its successful run triggers the protected AWS deployment workflow. That workflow builds the Rust bootstrap and catalogue, plans against the existing S3 backend, applies the saved plan, then verifies the actual Lambda code and HTTPS service. Owner-requested rollback cleanup follows verification of Lambda code, HTTPS, authentication boundaries, origin controls and audit delivery. The runtime has no EC2 host.
 
 The deployment uses a repository-bound GitHub OIDC identity. Its account check must pass. Keep the existing backend bucket, state key and private bootstrap state. Do not create an alternate hosting state to work around local network restrictions.
 

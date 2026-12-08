@@ -12,8 +12,6 @@ provider "aws" {
 locals {
   state_bucket    = "personal-marketplace-state-426770175389"
   artifact_bucket = "personal-marketplace-426770175389-eu-north-1"
-  instance_role   = "arn:aws:iam::426770175389:role/personal-marketplace-instance"
-  profile         = "arn:aws:iam::426770175389:instance-profile/personal-marketplace-instance"
 }
 resource "aws_s3_bucket" "state" {
   bucket = local.state_bucket
@@ -62,10 +60,10 @@ resource "aws_iam_role_policy" "deploy" {
       { Effect = "Allow", Action = "freetier:GetAccountPlanState", Resource = "*" },
       {
         Effect   = "Allow"
-        Action   = ["s3:CreateBucket", "s3:DeleteBucket", "s3:GetBucket*", "s3:ListBucket", "s3:PutBucketPolicy", "s3:DeleteBucketPolicy", "s3:PutBucketPublicAccessBlock", "s3:PutEncryptionConfiguration", "s3:PutBucketLogging", "s3:PutLifecycleConfiguration", "s3:PutBucketTagging"]
+        Action   = ["s3:CreateBucket", "s3:DeleteBucket", "s3:Get*", "s3:ListBucket", "s3:PutBucketPolicy", "s3:DeleteBucketPolicy", "s3:PutBucketPublicAccessBlock", "s3:PutEncryptionConfiguration", "s3:PutBucketLogging", "s3:PutLifecycleConfiguration", "s3:PutBucketTagging", "s3:ListTagsForResource", "s3:TagResource", "s3:UntagResource"]
         Resource = "arn:aws:s3:::${local.artifact_bucket}"
       },
-      { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource = "arn:aws:s3:::${local.artifact_bucket}/server/*" },
+      { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:GetObjectTagging", "s3:PutObjectTagging", "s3:DeleteObjectTagging"], Resource = "arn:aws:s3:::${local.artifact_bucket}/server/*" },
       { Effect = "Allow", Action = ["s3:ListBucket", "s3:GetBucketLocation"], Resource = aws_s3_bucket.state.arn },
       { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "${aws_s3_bucket.state.arn}/hosting/terraform.tfstate" },
       { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource = "${aws_s3_bucket.state.arn}/hosting/terraform.tfstate.tflock" },
@@ -77,7 +75,7 @@ resource "aws_iam_role_policy" "deploy" {
       { Effect = "Allow", Action = "iam:PassRole", Resource = "arn:aws:iam::426770175389:role/personal-marketplace-lambda", Condition = { StringEquals = { "iam:PassedToService" = "lambda.amazonaws.com" } } },
       {
         Effect   = "Allow"
-        Action   = ["lambda:CreateFunction", "lambda:GetFunction", "lambda:GetFunctionConfiguration", "lambda:UpdateFunctionCode", "lambda:UpdateFunctionConfiguration", "lambda:DeleteFunction", "lambda:PublishVersion", "lambda:ListVersionsByFunction", "lambda:GetPolicy", "lambda:AddPermission", "lambda:RemovePermission", "lambda:ListTags", "lambda:TagResource", "lambda:UntagResource", "lambda:GetFunctionConcurrency", "lambda:PutFunctionConcurrency", "lambda:DeleteFunctionConcurrency"]
+        Action   = ["lambda:CreateFunction", "lambda:GetFunction", "lambda:GetFunctionConfiguration", "lambda:GetFunctionCodeSigningConfig", "lambda:UpdateFunctionCode", "lambda:UpdateFunctionConfiguration", "lambda:DeleteFunction", "lambda:PublishVersion", "lambda:ListVersionsByFunction", "lambda:GetPolicy", "lambda:AddPermission", "lambda:RemovePermission", "lambda:ListTags", "lambda:TagResource", "lambda:UntagResource", "lambda:GetFunctionConcurrency", "lambda:PutFunctionConcurrency", "lambda:DeleteFunctionConcurrency"]
         Resource = ["arn:aws:lambda:eu-north-1:426770175389:function:personal-marketplace-mcp", "arn:aws:lambda:eu-north-1:426770175389:function:personal-marketplace-mcp:*"]
       },
       {
