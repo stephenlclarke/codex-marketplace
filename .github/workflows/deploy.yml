@@ -1,0 +1,49 @@
+name: Deploy AWS MCP service
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Publish marketplace skill releases]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: aws-marketplace-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: aws-deploy
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: eu-north-1
+      PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
+      PORKBUN_SECRET_KEY: ${{ secrets.PORKBUN_SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: release
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: '24'
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: 1.17.2
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: eu-north-1
+          allowed-account-ids: '426770175389'
+      - name: Set up deployment tools
+        run: make ci-deps PYTHON=python
+      - name: Deploy the published snapshot
+        run: make aws-deploy PYTHON=python
+      - name: Check the running MCP service
+        run: make aws-verify PYTHON=python

@@ -1,0 +1,10 @@
+[run]
+relative_files = True
+
+[paths]
+scripts =
+    scripts
+    */marketplace/scripts
+mcp_server =
+    mcp_server
+    */marketplace/mcp_server

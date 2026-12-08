@@ -1,0 +1,30 @@
+name: Verify and record skill rollback reference
+
+on:
+  workflow_dispatch:
+    inputs:
+      skill_tag:
+        description: 'Previously validated skill tag, for example skill/example-review-skill/v1.0.0'
+        required: true
+        type: string
+      reason:
+        description: 'Reason for rollback'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - name: Verify and record rollback request
+        env:
+          SKILL_TAG: ${{ inputs.skill_tag }}
+          REASON: ${{ inputs.reason }}
+        shell: bash
+        run: make rollback-reference

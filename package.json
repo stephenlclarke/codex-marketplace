@@ -1,0 +1,14 @@
+{
+  "name": "codex-marketplace-ci",
+  "private": true,
+  "devDependencies": {
+    "@openai/codex": "0.154.0",
+    "markdownlint-cli2": "0.24.2"
+  },
+  "overrides": {
+    "katex": "0.18.2"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
