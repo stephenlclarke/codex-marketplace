@@ -11,4 +11,4 @@ elif python3 -c 'import json; import sys; sys.exit(not json.load(open("/tmp/rele
 fi
 python3 scripts/create_skill_tags.py /tmp/release-plan.json --output /tmp/skill-tags.txt
 python3 scripts/release_marker.py create "$SOURCE_HEAD"
-git push --atomic origin HEAD:release --follow-tags
+git push --atomic origin HEAD:refs/heads/release --follow-tags

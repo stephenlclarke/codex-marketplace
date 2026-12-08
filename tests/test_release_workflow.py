@@ -33,3 +33,28 @@ class ReleaseWorkflowTests(unittest.TestCase):
         for job in workflow["jobs"].values():
             self.assertNotIn("environment", job)
         self.assertNotIn("RELEASE_APP_PRIVATE_KEY", path.read_text())
+
+    def test_first_release_push_creates_a_branch_from_a_detached_commit(self) -> None:
+        """Exercise the actual publisher refspec against an empty remote."""
+        import subprocess
+        import tempfile
+
+        script = (ROOT / "scripts/publish_marketplace_release.sh").read_text()
+        push = next(line for line in script.splitlines() if line.startswith("git push "))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            remote, source = root / "remote.git", root / "source"
+            source.mkdir()
+
+            def git(*arguments: str) -> str:
+                return subprocess.check_output(
+                    ["git", *arguments], cwd=source, text=True, stderr=subprocess.STDOUT,
+                )
+
+            git("init", "--bare", str(remote))
+            git("init", "-b", "main")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--allow-empty", "-m", "chore: seed release")
+            git("checkout", "--detach")
+            git("remote", "add", "origin", str(remote))
+            subprocess.run(["bash", "-euc", push], cwd=source, check=True, capture_output=True)
+            self.assertIn("refs/heads/release", git("ls-remote", "--heads", "origin"))
