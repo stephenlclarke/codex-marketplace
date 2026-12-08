@@ -99,9 +99,13 @@ impl Origin {
             .parse::<IpAddr>()?;
         // CloudFront appends the real viewer address. API Gateway can append the
         // edge address; discard only that independently verified final peer.
-        let viewer = request
-            .headers()
-            .get("x-forwarded-for")
+        // A rejected direct-origin request must not supply its own audit address.
+        let forwarded = if self.accepts(request) {
+            request.headers().get("x-forwarded-for")
+        } else {
+            None
+        };
+        let viewer = forwarded
             .and_then(|h| h.to_str().ok())
             .and_then(|value| {
                 value
