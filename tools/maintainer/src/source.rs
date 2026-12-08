@@ -170,7 +170,7 @@ pub fn identifier(name: &str) -> bool {
 pub fn text(value: &Value, label: &str, min: usize, max: usize) -> Result<String> {
     let v = value
         .as_str()
-        .context(format!("{label} must be text"))?
+        .with_context(|| format!("{label} must be text"))?
         .trim();
     ensure!(
         !v.contains(['\r', '\n']) && (min..=max).contains(&v.chars().count()),
@@ -398,12 +398,27 @@ pub fn discover(root: &Path) -> Result<BTreeMap<String, Skill>> {
     Ok(skills)
 }
 
+fn matches_interpreter(tool: &str, interpreter: &str) -> bool {
+    match tool {
+        "python" => {
+            interpreter == "python"
+                || interpreter == "python3"
+                || interpreter
+                    .strip_prefix("python3.")
+                    .is_some_and(|v| !v.is_empty() && v.bytes().all(|c| c.is_ascii_digit()))
+        }
+        "node" => ["node", "nodejs"].contains(&interpreter),
+        "pwsh" => ["pwsh", "powershell"].contains(&interpreter),
+        _ => ["sh", "bash"].contains(&interpreter),
+    }
+}
+
 /// Parse bundled scripts without executing contributor code or shebang options.
 pub fn payloads(path: &Path, root: &Path) -> Result<()> {
     for file in files(path)? {
         let suffix = file
             .extension()
-            .and_then(|v| v.to_str())
+            .and_then(std::ffi::OsStr::to_str)
             .unwrap_or_default()
             .to_lowercase();
         let data = fs::read(&file)?;
@@ -482,18 +497,7 @@ pub fn payloads(path: &Path, root: &Path) -> Result<()> {
         };
         if let Some((tool, args)) = checker {
             if let Some(ref interpreter) = shebang {
-                let valid = match tool {
-                    "python" => {
-                        interpreter == "python"
-                            || interpreter == "python3"
-                            || interpreter.strip_prefix("python3.").is_some_and(|v| {
-                                !v.is_empty() && v.bytes().all(|c| c.is_ascii_digit())
-                            })
-                    }
-                    "node" => ["node", "nodejs"].contains(&interpreter.as_str()),
-                    "pwsh" => ["pwsh", "powershell"].contains(&interpreter.as_str()),
-                    _ => ["sh", "bash"].contains(&interpreter.as_str()),
-                };
+                let valid = matches_interpreter(tool, interpreter);
                 ensure!(valid, "Suffix and shebang disagree");
             }
             if tool == "python" {

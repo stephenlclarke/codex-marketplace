@@ -749,7 +749,7 @@ pub fn unpack_ruff(folder: &Path, data: &[u8]) -> Result<()> {
             .open(&binary)?;
         std::io::copy(&mut entry, &mut file)?;
         file.flush()?;
-        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755))?;
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))?;
         return Ok(());
     }
     anyhow::bail!("Rust payload executable missing from verified archive")

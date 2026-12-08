@@ -383,7 +383,7 @@ fn signed_vendor_archives_extract_one_regular_executable_and_reject_tampering() 
     assert_eq!(fs::read(&target).unwrap(), b"test");
     assert_eq!(
         target.metadata().unwrap().permissions().mode() & 0o777,
-        0o755
+        0o700
     );
     for os in ["linux", "macos"] {
         for arch in ["x86_64", "aarch64"] {

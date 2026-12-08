@@ -81,7 +81,7 @@ impl Client {
 pub fn records<'a>(value: &'a Value, key: &str) -> Result<&'a Vec<Value>> {
     let records = value[key]
         .as_array()
-        .context(format!("Client omitted {key}"))?;
+        .with_context(|| format!("Client omitted {key}"))?;
     ensure!(
         records.iter().all(Value::is_object),
         "Invalid native-client record"

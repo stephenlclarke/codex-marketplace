@@ -228,10 +228,14 @@ async fn parameter_intake_is_signed_bounded_and_rejects_invalid_configuration() 
         *contents.lock().unwrap() = (status, body);
         assert!(lambda::fetch_parameter(&client, request()).await.is_err());
     }
-    let pem = std::process::Command::new("openssl")
-        .args(["genrsa", "2048"])
-        .output()
-        .unwrap();
+    let pem = tokio::task::spawn_blocking(|| {
+        std::process::Command::new("openssl")
+            .args(["genrsa", "2048"])
+            .output()
+    })
+    .await
+    .unwrap()
+    .unwrap();
     assert!(pem.status.success());
     let app = json!({"app_id":1,"installation_id":2,"private_key":String::from_utf8(pem.stdout).unwrap()});
     *contents.lock().unwrap() = (

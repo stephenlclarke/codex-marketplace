@@ -122,7 +122,7 @@ pub fn extract_archive(bytes: &[u8], checksum: &str, destination: &Path) -> Resu
             .open(destination)?;
         std::io::copy(&mut entry, &mut file)?;
         file.flush()?;
-        fs::set_permissions(destination, fs::Permissions::from_mode(0o755))?;
+        fs::set_permissions(destination, fs::Permissions::from_mode(0o700))?;
         found = true;
     }
     ensure!(found, "Pricing CLI executable missing");
