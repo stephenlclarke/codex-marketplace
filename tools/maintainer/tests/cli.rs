@@ -53,7 +53,18 @@ fn commit(root: &Path, message: &str) -> String {
     git(root, &["rev-parse", "HEAD"]).trim().into()
 }
 fn copy_skill(root: &Path) {
-    install::copy_tree(&project().join("plugins"), &root.join("plugins")).unwrap();
+    // Release snapshots also contain generated manifests. Fixtures must contain
+    // canonical skill source so source-ownership checks exercise the same contract.
+    for plugin in source::children(&project().join("plugins")).unwrap() {
+        install::copy_tree(
+            &plugin.join("skills"),
+            &root
+                .join("plugins")
+                .join(plugin.file_name().unwrap())
+                .join("skills"),
+        )
+        .unwrap();
+    }
     fs::create_dir_all(root.join("scripts")).unwrap();
     fs::copy(
         project().join("scripts/check_powershell_syntax.ps1"),

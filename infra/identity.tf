@@ -31,6 +31,11 @@ resource "aws_cognito_user_pool" "users" {
   username_configuration { case_sensitive = false }
   admin_create_user_config { allow_admin_create_user_only = true }
   sign_in_policy { allowed_first_auth_factors = ["EMAIL_OTP", "WEB_AUTHN"] }
+  email_configuration {
+    email_sending_account = "DEVELOPER"
+    source_arn            = aws_ses_domain_identity_verification.login.arn
+    from_email_address    = "Marketplace <no-reply@${var.domain}>"
+  }
   web_authn_configuration {
     relying_party_id  = local.auth_host
     user_verification = "required"

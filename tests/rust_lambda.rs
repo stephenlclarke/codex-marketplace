@@ -411,3 +411,34 @@ async fn gateway_boundary_rejects_duplicate_origin_wrong_account_and_missing_ide
     let response = lambda::dispatch(app, &origin(), request).await.unwrap();
     assert_eq!(response.body(), &lambda_http::Body::Binary(vec![1, 2, 3]));
 }
+
+#[test]
+fn rejected_origin_cannot_spoof_its_audit_address_or_log_credentials() {
+    const MARKER: &str = "MARKETPLACE_TEST_REJECTED_ORIGIN";
+    if std::env::var_os(MARKER).is_some() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let response = runtime
+            .block_on(lambda::dispatch(
+                Router::new(),
+                &origin(),
+                event(Some("wrong-secret")),
+            ))
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        return;
+    }
+    let result = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "rejected_origin_cannot_spoof_its_audit_address_or_log_credentials",
+            "--nocapture",
+        ])
+        .env(MARKER, "1")
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    let output = String::from_utf8(result.stdout).unwrap();
+    assert!(output.contains("\"source_ip\":\"198.51.100.2\""));
+    assert!(!output.contains("\"source_ip\":\"203.0.113.8\""));
+    assert!(!output.contains("test-client-credential"));
+}

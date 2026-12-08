@@ -43,3 +43,9 @@ On 8 December 2026 the AWS API reported the FREE account plan active, US$120 cre
 Lambda/API Gateway removes the EC2, disk and public-address costs. WAF, requests, transfer, logs, DNS-related requests and other metered services can still cost money. Use the current [Infracost PR report](https://github.com/stephenlclarke/codex-marketplace/pull/10) and [cost-check guide](COSTS.md); estimates precede credits, tax and unmodelled usage. No paid subscription is enabled automatically.
 
 References: [Lambda pricing](https://aws.amazon.com/lambda/pricing/), [API Gateway pricing](https://aws.amazon.com/api-gateway/pricing/), [AWS account-plan restrictions](https://docs.aws.amazon.com/PricingPlanManager/latest/UserGuide/plans.html), [S3 Intelligent-Tiering](https://docs.aws.amazon.com/AmazonS3/latest/userguide/intelligent-tiering.html).
+
+## First email-code sign-in
+
+Cognito uses the DNS-verified `xyzzy.engineering` SES identity for email codes. The sender is `no-reply@xyzzy.engineering`. Terraform publishes the verification and DKIM records through Porkbun before creating the email-enabled user pool. This does not request SES production access or upgrade the AWS account plan.
+
+The SES account is currently in its sandbox. Each invited recipient, including the owner, must complete SES recipient verification before receiving a sign-in code. Passkey enrolment then follows the first successful email-code sign-in. General delivery to unverified recipients requires separate SES production approval; it is not claimed by a successful infrastructure deployment.
