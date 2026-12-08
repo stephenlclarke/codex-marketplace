@@ -34,7 +34,8 @@
 Paste this into a ChatGPT or Codex client that supports remote MCP connections:
 
 ```text
-Read https://mcp.xyzzy.engineering/connect.codex and follow its instructions to connect this chat to Codex Marketplace.
+Read https://mcp.xyzzy.engineering/connect.codex
+and follow its instructions to connect this chat to Codex Marketplace.
 ```
 
 Access is invite-only. Enter any required bearer credential through the client's secure credential input, never in the chat. Your client may need a one-time MCP connection setup.
