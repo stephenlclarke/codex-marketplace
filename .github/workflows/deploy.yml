@@ -1,6 +1,11 @@
 name: Deploy AWS MCP service
 on:
   workflow_dispatch:
+    inputs:
+      recover_user_pool:
+        description: Retry configuration of the existing, partially created user pool
+        type: boolean
+        default: false
   workflow_run:
     workflows: [Publish marketplace skill releases]
     types: [completed]
@@ -53,6 +58,9 @@ jobs:
           allowed-account-ids: '426770175389'
       - name: Set up deployment tools
         run: make ci-deps
+      - name: Recover a partially created user pool
+        if: github.event_name == 'workflow_dispatch' && inputs.recover_user_pool
+        run: make infra-init infra-recover-user-pool
       - name: Deploy the published snapshot
         id: deployment
         run: make aws-deploy
