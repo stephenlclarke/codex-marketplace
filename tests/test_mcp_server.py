@@ -22,7 +22,7 @@ class McpServerTests(unittest.TestCase):
         }}))
         self.catalogue = Catalogue(self.path)
         self.token = secrets.token_urlsafe(48)
-        self.client = TestClient(create_app(self.catalogue, self.token), base_url="http://127.0.0.1:8000")
+        self.client = TestClient(create_app(self.catalogue, self.token, connection_instructions="Connect through MCP."), base_url="http://127.0.0.1:8000")
         self.client.__enter__()
         self.addCleanup(self.client.__exit__, None, None, None)
 
@@ -64,7 +64,7 @@ class McpServerTests(unittest.TestCase):
 
     def test_short_secret_and_invalid_catalogue_fail_closed(self) -> None:
         with self.assertRaisesRegex(ValueError, "at least 32"):
-            create_app(self.catalogue, "short")
+            create_app(self.catalogue, "short", connection_instructions="Connect through MCP.")
         self.path.write_text("[]")
         with self.assertRaisesRegex(ValueError, "object"):
             Catalogue(self.path)
@@ -91,3 +91,16 @@ class McpServerTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertTrue(response.json()["result"]["isError"])
         self.assertEqual([skill["name"] for skill in self.catalogue.list_skills()], ["example"])
+
+    def test_public_connection_file_contains_only_bootstrap_instructions(self) -> None:
+        response = self.client.get("/connect.codex")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.text, "Connect through MCP.")
+        self.assertTrue(response.headers["content-type"].startswith("text/plain"))
+        self.assertNotIn(self.token, response.text)
+        self.assertNotIn("A reusable workflow", response.text)
+
+    def test_connection_file_does_not_accept_writes(self) -> None:
+        response = self.client.post("/connect.codex", content=b"replace instructions")
+        self.assertEqual(response.status_code, 405)
+        self.assertEqual(self.client.get("/connect.codex").text, "Connect through MCP.")

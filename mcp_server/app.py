@@ -11,7 +11,7 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse, PlainTextResponse, Response
 
 
 class Catalogue:
@@ -46,7 +46,7 @@ class BearerAuth:
         self.expected = f"Bearer {token}".encode("ascii")
 
     async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
-        if scope["type"] == "http" and scope["path"] != "/health":
+        if scope["type"] == "http" and scope["path"] not in {"/health", "/connect.codex"}:
             supplied = dict(scope.get("headers", [])).get(b"authorization", b"")
             if not secrets.compare_digest(supplied, self.expected):
                 response = JSONResponse(
@@ -58,7 +58,10 @@ class BearerAuth:
         await self.app(scope, receive, send)
 
 
-def create_app(catalogue: Catalogue, token: str, hostname: str = "localhost") -> Any:
+def create_app(
+    catalogue: Catalogue, token: str, *,
+    connection_instructions: str, hostname: str = "localhost",
+) -> Any:
     """Build the protocol server with read-only tools and stateless sessions."""
     server = MCPServer("Community Skills")
 
@@ -75,6 +78,10 @@ def create_app(catalogue: Catalogue, token: str, hostname: str = "localhost") ->
     @server.custom_route("/health", methods=["GET"])
     async def health(_request: Request) -> Response:
         return JSONResponse({"status": "ok"})
+
+    @server.custom_route("/connect.codex", methods=["GET"])
+    async def connect_instructions(_request: Request) -> Response:
+        return PlainTextResponse(connection_instructions)
 
     transport = TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
@@ -93,7 +100,11 @@ def main() -> None:
 
     catalogue = Catalogue(Path(os.environ["MARKETPLACE_CATALOGUE"]))
     token = os.environ["MARKETPLACE_MCP_TOKEN"]
-    app = create_app(catalogue, token, os.environ.get("MARKETPLACE_PUBLIC_HOST", "localhost"))
+    instructions = (Path(os.environ["MARKETPLACE_CATALOGUE"]).parent / "connect.codex").read_text()
+    app = create_app(
+        catalogue, token, connection_instructions=instructions,
+        hostname=os.environ.get("MARKETPLACE_PUBLIC_HOST", "localhost"),
+    )
     uvicorn.run(app, host="127.0.0.1", port=8000)
 
 

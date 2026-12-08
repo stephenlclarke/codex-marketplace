@@ -107,6 +107,11 @@ def main() -> None:
         assert response.headers.get("Strict-Transport-Security") == "max-age=31536000"
         assert response.headers.get("X-Content-Type-Options") == "nosniff"
         assert response.headers.get("Cache-Control") == "no-store"
+    bootstrap = endpoint.removesuffix("/mcp") + "/connect.codex"
+    with urllib.request.urlopen(bootstrap, timeout=15) as response:
+        instructions = response.read().decode()
+        assert "list_skills" in instructions and "get_skill" in instructions
+        assert "Never ask me to" in instructions
     try:
         urllib.request.urlopen(endpoint, timeout=15)
     except urllib.error.HTTPError as error:

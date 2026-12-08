@@ -6,7 +6,7 @@ The MCP service is a personal, authenticated, read-only catalogue at `https://mc
 
 Caddy accepts TLS 1.2 and 1.3, redirects HTTP to HTTPS and renews its public certificate. Responses set HSTS for this hostname, `nosniff`, `no-referrer` and `no-store`. Both Caddy and the MCP transport limit request bodies to 64 KiB. The service checks host and origin headers. Tests cover invalid credentials, origin and host rejection, oversized bodies, path-like identifiers and real tool calls.
 
-Every route except the content-free health check requires a random bearer token. Token comparison uses a constant-time function. The token is generated on the instance, retained in a root-readable environment file and never written to Terraform state, GitHub or bootstrap logs. The service runs on loopback under an unprivileged system account with systemd filesystem restrictions. Only ports 80 and 443 have inbound rules. Administration uses Session Manager; SSH and port 8000 are closed. IMDSv2 is mandatory and the root disk is encrypted.
+Every route except the content-free health check and public `connect.codex` bootstrap instructions requires a random bearer token. Token comparison uses a constant-time function. The token is generated on the instance, retained in a root-readable environment file and never written to Terraform state, GitHub or bootstrap logs. The service runs on loopback under an unprivileged system account with systemd filesystem restrictions. Only ports 80 and 443 have inbound rules. Administration uses Session Manager; SSH and port 8000 are closed. IMDSv2 is mandatory and the root disk is encrypted.
 
 ## Supply chain and deployment
 

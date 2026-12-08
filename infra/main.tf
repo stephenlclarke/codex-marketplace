@@ -77,6 +77,10 @@ data "archive_file" "server" {
     content  = file("${path.module}/../requirements-server.txt")
   }
   source {
+    filename = "connect.codex"
+    content  = file("${path.module}/../connect.codex")
+  }
+  source {
     filename = "catalogue.json"
     content  = file("${path.module}/../build/catalogue.json")
   }
