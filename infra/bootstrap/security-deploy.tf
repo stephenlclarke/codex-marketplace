@@ -51,6 +51,23 @@ resource "aws_iam_role_policy" "security_deploy" {
         Resource = ["arn:aws:acm:eu-north-1:426770175389:certificate/*", "arn:aws:acm:us-east-1:426770175389:certificate/*"]
       },
       {
+        Effect    = "Allow"
+        Action    = ["ses:VerifyDomainIdentity", "ses:VerifyDomainDkim", "ses:VerifyEmailIdentity", "ses:GetIdentityVerificationAttributes", "ses:GetIdentityDkimAttributes"]
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:RequestedRegion" = "eu-north-1" } }
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["ses:DeleteIdentity", "ses:SetIdentityDkimEnabled"]
+        Resource = "arn:aws:ses:eu-north-1:426770175389:identity/xyzzy.engineering"
+      },
+      {
+        Effect    = "Allow"
+        Action    = "iam:CreateServiceLinkedRole"
+        Resource  = "arn:aws:iam::426770175389:role/aws-service-role/email.cognito-idp.amazonaws.com/AWSServiceRoleForAmazonCognitoIdpEmailService"
+        Condition = { StringEquals = { "iam:AWSServiceName" = "email.cognito-idp.amazonaws.com" } }
+      },
+      {
         Effect   = "Deny"
         Action   = ["pricingplanmanager:CreateSubscription", "pricingplanmanager:ApprovePaidSubscription", "pricingplanmanager:UpdateSubscription", "pricingplanmanager:CancelSubscription", "freetier:UpgradeAccountPlan"]
         Resource = "*"
