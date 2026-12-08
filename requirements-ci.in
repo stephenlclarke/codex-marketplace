@@ -1,4 +1,4 @@
-PyYAML==6.0.2
+PyYAML==6.0.4
 coverage==7.16.0
 detect-secrets==1.5.0
 -r requirements-server.in
