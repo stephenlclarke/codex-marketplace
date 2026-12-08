@@ -12,6 +12,8 @@ provider "aws" {
 locals {
   state_bucket    = "personal-marketplace-state-426770175389"
   artifact_bucket = "personal-marketplace-426770175389-eu-north-1"
+  instance_role   = "arn:aws:iam::426770175389:role/personal-marketplace-instance"
+  profile         = "arn:aws:iam::426770175389:instance-profile/personal-marketplace-instance"
 }
 resource "aws_s3_bucket" "state" {
   bucket = local.state_bucket

@@ -19,7 +19,7 @@ Canonical skills remain under `plugins/<name>/skills/<name>/`. `make new-skill` 
 
 `make server-package` produces an ARM64 Linux bootstrap executable and catalogue for Lambda. Connection instructions are embedded from `connect.codex`. The package contains no interpreter, compiler or package manager. Zig, Ruff and Infracost downloads use pinned official release checksums; Cargo tools and dependencies use pinned versions and lock files.
 
-`make infra-check` uses separate validation metadata and does not modify hosting state. Authoritative hosting plans and applies run through GitHub Actions against the existing encrypted S3 backend.
+`make infra-check` uses separate validation metadata and does not modify hosting state. Authoritative hosting plans and applies run through GitHub Actions against the existing encrypted S3 backend. The prototype needs no backward compatibility. Its resources and package are retained until the replacement passes live verification.
 
 `make dependency-lock` regenerates Cargo's lock file. Review dependency updates and run the audits. `make coverage-report` checks that measured workspace LCOV exists; Sonar imports LCOV and Clippy results. CodeQL checks Rust and Actions. Dependabot covers Cargo, npm and Actions.
 

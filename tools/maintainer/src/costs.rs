@@ -494,7 +494,10 @@ pub fn plan_summary(root: &Path, plan: &Path) -> Result<()> {
             plan.to_str().context("Invalid plan path")?,
         ],
     )?;
-    let changed = managed_changes(&source::parse_json(&data)?);
+    summarize_plan(&source::parse_json(&data)?)
+}
+pub fn summarize_plan(plan: &Value) -> Result<()> {
+    let changed = managed_changes(plan);
     crate::append_output("GITHUB_OUTPUT", &format!("aws_changes={changed}\n"))?;
     println!("AWS deployment contains managed-resource changes: {changed}");
     Ok(())

@@ -4,7 +4,7 @@ Terraform deploys the stateless Rust MCP service on ARM64 Lambda behind API Gate
 
 ## Deployment
 
-Only the owner can merge to `main`. The Make-driven publisher generates the checked release snapshot from that source. Its successful run triggers the protected AWS deployment workflow. That workflow builds the Rust bootstrap and catalogue, plans against the existing S3 backend, applies the saved plan, then verifies the actual Lambda code and HTTPS service. Owner-requested rollback cleanup follows verification of Lambda code, HTTPS, authentication boundaries, origin controls and audit delivery. The runtime has no EC2 host.
+Only the owner can merge to `main`. The Make-driven publisher generates the checked release snapshot from that source. Its successful run triggers the protected AWS deployment workflow. That workflow builds the Rust bootstrap and catalogue, plans against the existing S3 backend, applies the saved plan, then verifies the actual Lambda code and HTTPS service. The old endpoint is disposable. Terraform forgets its exact resources without destroying them; the owner retires them only after Lambda code, HTTPS, authentication, origin controls and audit delivery are verified. Its package remains available until rollback cleanup.
 
 The deployment uses a repository-bound GitHub OIDC identity. Its account check must pass. Keep the existing backend bucket, state key and private bootstrap state. Do not create an alternate hosting state to work around local network restrictions.
 
@@ -49,3 +49,5 @@ References: [Lambda pricing](https://aws.amazon.com/lambda/pricing/), [API Gatew
 Cognito uses the DNS-verified `xyzzy.engineering` SES identity for email codes. The sender is `no-reply@xyzzy.engineering`. Terraform publishes the verification and DKIM records through Porkbun before creating the email-enabled user pool. This does not request SES production access or upgrade the AWS account plan.
 
 The SES account is currently in its sandbox. Each invited recipient, including the owner, must complete SES recipient verification before receiving a sign-in code. Passkey enrolment then follows the first successful email-code sign-in. General delivery to unverified recipients requires separate SES production approval; it is not claimed by a successful infrastructure deployment.
+
+Cognito requires `PASSWORD` in its allowed first-factor list even when users start with email codes and enrol passkeys. The fallback policy requires at least sixteen characters and mixed character types. No password is assigned by this Terraform configuration. The deployment validates the required factor and SES configuration before applying a saved plan.
