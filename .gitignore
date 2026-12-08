@@ -17,3 +17,5 @@ coverage/
 *.egg-info/
 
 .coverage.*
+
+/target/

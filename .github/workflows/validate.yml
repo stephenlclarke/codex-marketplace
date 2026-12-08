@@ -27,6 +27,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy, llvm-tools-preview
+          target: aarch64-unknown-linux-musl
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
@@ -53,10 +58,10 @@ jobs:
       - name: Build and check the proposed marketplace
         run: make check PYTHON=python3 CODEX=./node_modules/.bin/codex
       - name: Export measured coverage
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || (github.actor_id == '22142777' && github.event.pull_request.head.repo.id == 1488444792)
         run: make coverage-report PYTHON=python3
       - name: Analyse the trusted source and measured coverage
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || (github.actor_id == '22142777' && github.event.pull_request.head.repo.id == 1488444792)
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

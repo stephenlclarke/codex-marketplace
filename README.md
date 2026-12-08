@@ -1,6 +1,7 @@
 # Codex Marketplace
 
 <p>
+  <a href="LICENSE"><img alt="Platform licence: Apache 2.0" src="https://img.shields.io/github/license/stephenlclarke/codex-marketplace" /></a>
   <img align="left" hspace="20" src="assets/project-icon.png" width="200" alt="Codex Marketplace icon: the OpenAI knot in an open skill library" />
   <a href="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/validate.yml?query=branch%3Amain"><img alt="Marketplace checks" src="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/validate.yml/badge.svg?branch=main" /></a>
   <a href="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/server.yml?query=branch%3Amain"><img alt="MCP and Terraform" src="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/server.yml/badge.svg?branch=main" /></a>
@@ -38,4 +39,6 @@ Read https://mcp.xyzzy.engineering/connect.codex
 and follow its instructions to connect this chat to Codex Marketplace.
 ```
 
-Access is invite-only. Enter any required bearer credential through the client's secure credential input, never in the chat. Your client may need a one-time MCP connection setup.
+Access is invite-only. Use your client's secure OAuth sign-in and a registered passkey. Never paste passwords, one-time codes or tokens into chat. Your client may need a one-time connection setup.
+
+This is one shared marketplace backed by a public repository. Submitted skills, descriptions, icons and review discussions are public. Do not submit personal details, credentials or confidential material. The platform uses [Apache 2.0](LICENSE); each skill states its own licence.

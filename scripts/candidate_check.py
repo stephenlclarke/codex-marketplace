@@ -20,6 +20,7 @@ IGNORED_ROOT_NAMES = {
     "__pycache__",
     "node_modules",
     "build",
+    "target",
 }
 
 

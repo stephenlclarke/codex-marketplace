@@ -1,0 +1,154 @@
+provider "aws" {
+  alias               = "edge"
+  region              = "us-east-1"
+  allowed_account_ids = [var.account_id]
+  default_tags { tags = { Project = "personal-marketplace", ManagedBy = "Terraform" } }
+}
+locals { origin_hostname = "origin-${var.subdomain}.${var.domain}" }
+resource "random_password" "origin" {
+  length  = 48
+  special = false
+}
+data "aws_ec2_managed_prefix_list" "cloudfront" {
+  name = "com.amazonaws.global.cloudfront.origin-facing"
+}
+data "aws_ip_ranges" "cloudfront" {
+  services = ["CLOUDFRONT_ORIGIN_FACING"]
+}
+resource "aws_acm_certificate" "viewer" {
+  provider          = aws.edge
+  domain_name       = local.hostname
+  validation_method = "DNS"
+  lifecycle { create_before_destroy = true }
+}
+resource "porkbun_dns_record" "certificate" {
+  for_each = {
+    for option in aws_acm_certificate.viewer.domain_validation_options : option.domain_name => {
+      name    = option.resource_record_name
+      type    = option.resource_record_type
+      content = option.resource_record_value
+    }
+  }
+  domain    = var.domain
+  subdomain = trimsuffix(trimsuffix(each.value.name, "."), ".${var.domain}")
+  type      = each.value.type
+  content   = each.value.content
+  ttl       = 600
+  notes     = "Marketplace edge certificate validation"
+}
+resource "aws_acm_certificate_validation" "viewer" {
+  provider                = aws.edge
+  certificate_arn         = aws_acm_certificate.viewer.arn
+  validation_record_fqdns = [for record in porkbun_dns_record.certificate : "${record.subdomain}.${var.domain}"]
+}
+resource "aws_wafv2_web_acl" "edge" {
+  provider = aws.edge
+  name     = "personal-marketplace"
+  scope    = "CLOUDFRONT"
+  default_action {
+    allow {}
+  }
+  rule {
+    name     = "ip-rate-limit"
+    priority = 1
+    action {
+      block {}
+    }
+    statement {
+      rate_based_statement {
+        limit                 = 1200
+        aggregate_key_type    = "IP"
+        evaluation_window_sec = 300
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "marketplace-rate-limits"
+      sampled_requests_enabled   = true
+    }
+  }
+  rule {
+    name     = "known-malicious-addresses"
+    priority = 2
+    override_action {
+      none {}
+    }
+    statement {
+      managed_rule_group_statement {
+        name        = "AWSManagedRulesAmazonIpReputationList"
+        vendor_name = "AWS"
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "marketplace-ip-reputation"
+      sampled_requests_enabled   = true
+    }
+  }
+  visibility_config {
+    cloudwatch_metrics_enabled = true
+    metric_name                = "marketplace-edge"
+    sampled_requests_enabled   = true
+  }
+}
+data "aws_cloudfront_cache_policy" "disabled" {
+  provider = aws.edge
+  name     = "Managed-CachingDisabled"
+}
+data "aws_cloudfront_origin_request_policy" "viewer" {
+  provider = aws.edge
+  name     = "Managed-AllViewerExceptHostHeader"
+}
+resource "aws_cloudfront_distribution" "mcp" {
+  provider        = aws.edge
+  enabled         = true
+  is_ipv6_enabled = true
+  comment         = "Authenticated marketplace MCP with free-plan edge protection"
+  aliases         = [local.hostname]
+  http_version    = "http2and3"
+  price_class     = "PriceClass_All"
+  web_acl_id      = aws_wafv2_web_acl.edge.arn
+  origin {
+    domain_name = local.origin_hostname
+    origin_id   = "marketplace-instance"
+    custom_header {
+      name  = "X-Marketplace-Origin"
+      value = random_password.origin.result
+    }
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+      origin_read_timeout    = 30
+    }
+  }
+  default_cache_behavior {
+    target_origin_id         = "marketplace-instance"
+    viewer_protocol_policy   = "https-only"
+    allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    cached_methods           = ["GET", "HEAD"]
+    cache_policy_id          = data.aws_cloudfront_cache_policy.disabled.id
+    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.viewer.id
+    compress                 = false
+  }
+  restrictions {
+    geo_restriction { restriction_type = "none" }
+  }
+  viewer_certificate {
+    acm_certificate_arn      = aws_acm_certificate_validation.viewer.certificate_arn
+    ssl_support_method       = "sni-only"
+    minimum_protocol_version = "TLSv1.2_2025"
+  }
+  depends_on = [porkbun_dns_record.origin]
+}
+resource "aws_pricingplanmanager_subscription" "edge" {
+  provider      = aws.edge
+  plan_family   = "CloudFront"
+  plan_tier     = "FREE"
+  approval_mode = "MANUAL"
+  resource_arns = [aws_cloudfront_distribution.mcp.arn, aws_wafv2_web_acl.edge.arn]
+  lifecycle { prevent_destroy = true }
+}
+output "edge_distribution_id" { value = aws_cloudfront_distribution.mcp.id }
+output "edge_plan_arn" { value = aws_pricingplanmanager_subscription.edge.arn }

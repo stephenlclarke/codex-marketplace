@@ -21,3 +21,10 @@ updates:
     groups:
       node-check-dependencies:
         patterns: ['*']
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      rust-dependencies:
+        patterns: ['*']

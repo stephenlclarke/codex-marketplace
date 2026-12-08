@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 
-EXCLUDED_FILES = r"(^|/)(\.git|\.venv|\.terraform|node_modules|build)/|^package-lock\.json$|(^|/)\.coverage|\.tfstate($|\.)|\.tfplan$"
+EXCLUDED_FILES = r"(^|/)(\.git|\.venv|\.terraform|node_modules|build|target)/|^(package-lock\.json|Cargo\.lock)$|(^|/)\.coverage|\.tfstate($|\.)|\.tfplan$"
 
 
 def scan(root: Path, scanner: str) -> dict[str, list[dict[str, Any]]]:

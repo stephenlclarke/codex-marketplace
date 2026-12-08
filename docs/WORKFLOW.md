@@ -12,7 +12,7 @@ A push to `main` starts `prepare-release.yml` in the `marketplace-release` envir
 
 `marketplace-release/<source-commit>` records the completed source commit. Retries use this marker and existing immutable skill tags. A non-skill change refreshes the release snapshot without changing skill versions. Restored identifiers continue from their highest existing version.
 
-The personal repository initially uses its own workflow token for publishing. An optional release GitHub App can be selected through environment variable `RELEASE_APP_ID` and secret `RELEASE_APP_PRIVATE_KEY`. Those credentials are never available to pull request checks. A protected App-only release scheme requires that App to be installed and explicitly permitted by the branch/tag rulesets. The default token alone does not provide App-only protection.
+Publishing uses the repository's own workflow token in the protected `marketplace-release` environment. No unused release-App credentials or alternate publishing path is configured.
 
 ## Retire and restore
 

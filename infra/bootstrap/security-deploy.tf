@@ -1,0 +1,60 @@
+# Owner-managed permissions for identity, edge protection and append-only auditing.
+# The deployment role still cannot change its own IAM role or policies.
+resource "aws_iam_role_policy" "security_deploy" {
+  name = "marketplace-security-provisioning"
+  role = aws_iam_role.deploy.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["cognito-idp:*"]
+        Resource = "arn:aws:cognito-idp:eu-north-1:426770175389:userpool/*"
+      },
+      {
+        Effect    = "Allow"
+        Action    = ["cognito-idp:CreateUserPool", "cognito-idp:ListUserPools", "cognito-idp:DescribeUserPoolDomain"]
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:RequestedRegion" = "eu-north-1" } }
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["cloudfront:CreateDistribution", "cloudfront:CreateDistributionWithTags", "cloudfront:Get*", "cloudfront:List*", "cloudfront:UpdateDistribution", "cloudfront:DeleteDistribution", "cloudfront:TagResource", "cloudfront:UntagResource"]
+        Resource = "*"
+      },
+      {
+        Effect    = "Allow"
+        Action    = ["wafv2:CreateWebACL", "wafv2:Get*", "wafv2:List*", "wafv2:UpdateWebACL", "wafv2:DeleteWebACL", "wafv2:TagResource", "wafv2:UntagResource", "wafv2:CheckCapacity"]
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:RequestedRegion" = "us-east-1" } }
+      },
+      {
+        Effect    = "Allow"
+        Action    = ["acm:RequestCertificate", "acm:DescribeCertificate", "acm:DeleteCertificate", "acm:AddTagsToCertificate", "acm:RemoveTagsFromCertificate", "acm:ListTagsForCertificate", "acm:ListCertificates"]
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:RequestedRegion" = "us-east-1" } }
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["pricingplanmanager:CreateSubscription", "pricingplanmanager:GetSubscription", "pricingplanmanager:ListSubscriptions"]
+        Resource = "*"
+      },
+      {
+        Effect   = "Deny"
+        Action   = ["pricingplanmanager:ApprovePaidSubscription", "pricingplanmanager:UpdateSubscription", "pricingplanmanager:CancelSubscription"]
+        Resource = "*"
+      },
+      {
+        Effect    = "Allow"
+        Action    = ["logs:CreateLogGroup", "logs:DescribeLogGroups", "logs:ListTagsForResource", "logs:ListTagsLogGroup", "logs:PutRetentionPolicy", "logs:TagResource", "logs:UntagResource"]
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:RequestedRegion" = "eu-north-1" } }
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["cloudwatch:PutDashboard", "cloudwatch:GetDashboard", "cloudwatch:DeleteDashboards"]
+        Resource = "arn:aws:cloudwatch::426770175389:dashboard/personal-marketplace-security"
+      }
+    ]
+  })
+}

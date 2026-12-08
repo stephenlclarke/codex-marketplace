@@ -1,6 +1,6 @@
 # Security Finding Review
 
-Reviewed on 8 December 2026 against the current service and CI boundaries. The public MCP service exposes two read-only tools. It does not invoke the repository's maintainer CLI scripts or accept paths, executable names or Git revisions through those tools.
+Reviewed on 8 December 2026 against the current service and CI boundaries. The Rust MCP service exposes three read tools and a separately authorised submission tool. It does not invoke the repository's maintainer CLI scripts or accept paths, executable names or Git revisions through those tools.
 
 ## Corrections
 
@@ -12,7 +12,7 @@ Reviewed on 8 December 2026 against the current service and CI boundaries. The p
 
 The reported LLM argument/path findings in `build_catalogue.py`, `candidate_check.py`, `check_secrets.py`, `conventional_commits.py`, `create_skill_tags.py`, `install_smoke_test.py`, `prepare_release.py` and `release_marker.py` do not cross the MCP trust boundary. These are owner-run or trusted-CI maintenance commands. Their explicit file, executable and Git-ref arguments are intentionally controlled by that local operator. Subprocesses use argument lists without shell interpolation. The server does not import or expose these command runners to remote callers.
 
-Those findings are reviewed as false positives for the deployed service. They are not a claim that it is safe to run arbitrary commands suggested by an untrusted chat. A future submission tool must validate user payloads in its own boundary and must not expose these helpers as generic command-execution tools.
+Those findings are reviewed as false positives for the deployed service. They are not a claim that it is safe to run arbitrary commands suggested by an untrusted chat. The Rust submission tool validates bounded skill fields and generates fixed paths in its own boundary. It does not expose these helpers as generic command-execution tools.
 
 ## Intentional deployment permissions
 

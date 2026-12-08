@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Codex Marketplace</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font:
+        15px/1.5 system-ui,
+        sans-serif;
+      color: var(--color-text-primary, #172b3a);
+      background: var(--color-background-primary, #f8fafc);
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 24px;
+      max-width: 1200px;
+      margin-inline: auto;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    h1 {
+      font-size: 26px;
+      letter-spacing: -0.04em;
+      margin: 0;
+    }
+    p {
+      margin: 8px 0 18px;
+    }
+    .muted {
+      color: var(--color-text-secondary, #526171);
+    }
+    .notice {
+      padding: 12px 16px;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      background: var(--color-background-secondary, #edf2f7);
+      font-size: 13px;
+    }
+    input {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #94a3b8;
+      border-radius: 10px;
+      font: inherit;
+      margin-block: 20px;
+    }
+    button {
+      font: inherit;
+      cursor: pointer;
+      border: 1px solid #94a3b8;
+      border-radius: 8px;
+      background: var(--color-background-primary, #fff);
+      color: inherit;
+      padding: 8px 12px;
+    }
+    button:hover {
+      border-color: #2563eb;
+    }
+    button:focus-visible,
+    input:focus-visible,
+    summary:focus-visible {
+      outline: 3px solid #60a5fa;
+      outline-offset: 3px;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: wait;
+    }
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+      gap: 16px;
+    }
+    .card {
+      display: flex;
+      flex-direction: column;
+      align-items: start;
+      padding: 20px;
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      background: var(--color-background-primary, #fff);
+    }
+    .card img {
+      width: 48px;
+      height: 48px;
+      object-fit: contain;
+      margin-bottom: 12px;
+    }
+    .card h2 {
+      font-size: 18px;
+      overflow-wrap: anywhere;
+      margin: 0;
+    }
+    .card p {
+      flex: 1;
+    }
+    .meta {
+      font-size: 12px;
+      color: var(--color-text-secondary, #526171);
+      margin-bottom: 16px;
+    }
+    #detail {
+      margin-top: 20px;
+      padding: 20px;
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+    }
+    pre {
+      font:
+        13px/1.6 ui-monospace,
+        monospace;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    #status {
+      min-height: 24px;
+    }
+    details {
+      margin-top: 20px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color: var(--color-text-primary, #e2e8f0);
+        background: var(--color-background-primary, #101820);
+      }
+      .notice {
+        background: var(--color-background-secondary, #1d2935);
+      }
+      button,
+      .card {
+        background: var(--color-background-primary, #17212c);
+      }
+      .muted,
+      .meta {
+        color: var(--color-text-secondary, #b4c1cf);
+      }
+    }
+  </style>
+  <header>
+    <div>
+      <h1>Codex Marketplace</h1>
+      <span class="muted">Shared skills, ready for your next request.</span>
+    </div>
+    <button id="refresh" type="button">Refresh</button>
+  </header>
+  <p class="notice">
+    One shared marketplace. Skill submissions and reviews are public. Do not
+    submit personal details, credentials or confidential material. Each skill
+    has its own licence.
+  </p>
+  <label for="search">Find a skill</label
+  ><input
+    id="search"
+    type="search"
+    placeholder="Search names or descriptions"
+    autocomplete="off"
+  />
+  <p id="status" class="muted" role="status" aria-live="polite">
+    Connecting through your MCP client…
+  </p>
+  <main id="grid" aria-label="Published skills"></main>
+  <section id="detail" hidden aria-label="Selected skill"></section>
+  <script>
+    "use strict";
+    // The host proxies all tool calls. This page has no direct network or credential access.
+    let nextId = 0;
+    const pending = new Map();
+    let skills = [];
+    const $ = (id) => document.getElementById(id);
+    function notify(method, params) {
+      window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
+    }
+    function request(method, params) {
+      return new Promise((resolve, reject) => {
+        const id = ++nextId;
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          reject(
+            new Error(
+              "The client did not respond. Reconnect the marketplace and try again.",
+            ),
+          );
+        }, 30000);
+        pending.set(id, { resolve, reject, timer });
+        window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
+      });
+    }
+    function value(result) {
+      if (result.isError)
+        throw new Error("The marketplace could not complete this request.");
+      if (result.structuredContent !== undefined)
+        return result.structuredContent;
+      const text = (result.content || []).find((item) => item.type === "text");
+      if (!text) throw new Error("The marketplace returned no content.");
+      return JSON.parse(text.text);
+    }
+    function element(tag, text, className) {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    }
+    async function load() {
+      $("refresh").disabled = true;
+      $("status").textContent = "Loading published skills…";
+      try {
+        const result = value(
+          await request("tools/call", { name: "list_skills", arguments: {} }),
+        );
+        if (!Array.isArray(result))
+          throw new Error("Invalid catalogue response.");
+        skills = result;
+        render();
+      } catch (error) {
+        $("status").textContent = error.message;
+      } finally {
+        $("refresh").disabled = false;
+      }
+    }
+    function render() {
+      const term = $("search").value.toLowerCase();
+      const visible = skills.filter((skill) =>
+        (skill.name + " " + skill.description).toLowerCase().includes(term),
+      );
+      const grid = $("grid");
+      grid.replaceChildren();
+      for (const skill of visible) {
+        const card = element("article", undefined, "card");
+        if (
+          typeof skill.icon === "string" &&
+          /^data:image\/(png|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(skill.icon)
+        ) {
+          const icon = element("img");
+          icon.src = skill.icon;
+          icon.alt = "";
+          card.append(icon);
+        }
+        card.append(
+          element("h2", skill.name),
+          element("p", skill.description),
+          element(
+            "div",
+            "v" +
+              skill.version +
+              " · " +
+              (skill.licence || "Licence not declared"),
+            "meta",
+          ),
+        );
+        const button = element("button", "View skill");
+        button.type = "button";
+        button.addEventListener("click", () => show(skill.name));
+        card.append(button);
+        grid.append(card);
+      }
+      $("status").textContent =
+        visible.length + " of " + skills.length + " published skills";
+    }
+    async function show(name) {
+      try {
+        const skill = value(
+          await request("tools/call", {
+            name: "get_skill",
+            arguments: { name },
+          }),
+        );
+        const panel = $("detail");
+        panel.replaceChildren(
+          element("h2", skill.name),
+          element("p", skill.description),
+          element("pre", skill.instructions),
+        );
+        const licence = element("details");
+        licence.append(
+          element(
+            "summary",
+            "Licence: " + (skill.licence?.identifier || "Not declared"),
+          ),
+          element(
+            "pre",
+            skill.licence?.text || "Check the publisher's terms before reuse.",
+          ),
+        );
+        panel.append(licence);
+        const use = element("button", "Use this skill in chat");
+        use.type = "button";
+        use.addEventListener("click", async () => {
+          try {
+            await request("ui/message", {
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text:
+                    "Use the marketplace skill " +
+                    skill.name +
+                    ". Fetch its current instructions through get_skill, assess them for my request and ask me for any missing input.",
+                },
+              ],
+            });
+          } catch (error) {
+            $("status").textContent = error.message;
+          }
+        });
+        panel.prepend(use);
+        panel.hidden = false;
+        panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } catch (error) {
+        $("status").textContent = error.message;
+      }
+    }
+    window.addEventListener("message", (event) => {
+      if (
+        event.source !== window.parent ||
+        !event.data ||
+        event.data.jsonrpc !== "2.0"
+      )
+        return;
+      const message = event.data;
+      if (pending.has(message.id)) {
+        const call = pending.get(message.id);
+        pending.delete(message.id);
+        clearTimeout(call.timer);
+        if (message.error)
+          call.reject(new Error("The client rejected this operation."));
+        else call.resolve(message.result);
+        return;
+      }
+      if (message.method === "ui/notifications/tool-result") {
+        try {
+          const result = value(message.params);
+          if (Array.isArray(result)) {
+            skills = result;
+            render();
+          }
+        } catch (error) {
+          $("status").textContent = error.message;
+        }
+      }
+      if (message.method === "ping" && message.id !== undefined)
+        window.parent.postMessage(
+          { jsonrpc: "2.0", id: message.id, result: {} },
+          "*",
+        );
+    });
+    $("search").addEventListener("input", render);
+    $("refresh").addEventListener("click", load);
+    if (window.parent === window) {
+      $("status").textContent =
+        "Open this gallery through the marketplace plugin in your MCP client.";
+    } else {
+      request("ui/initialize", {
+        protocolVersion: "2026-01-26",
+        appInfo: { name: "Codex Marketplace", version: "1.0.0" },
+        appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+      })
+        .then(() => {
+          notify("ui/notifications/initialized", {});
+          return load();
+        })
+        .catch((error) => {
+          $("status").textContent = error.message;
+        });
+    }
+  </script>
+</html>

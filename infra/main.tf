@@ -3,6 +3,7 @@ terraform {
   backend "s3" {}
   required_providers {
     aws     = { source = "hashicorp/aws", version = "~> 6.0" }
+    random  = { source = "hashicorp/random", version = "~> 3.7" }
     archive = { source = "hashicorp/archive", version = "~> 2.7" }
     porkbun = { source = "jianyuan/porkbun", version = "~> 0.4.0" }
   }
@@ -64,26 +65,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "artifacts" {
 data "archive_file" "server" {
   type        = "zip"
   output_path = "${path.module}/../build/server.zip"
-  source {
-    filename = "mcp_server/app.py"
-    content  = file("${path.module}/../mcp_server/app.py")
-  }
-  source {
-    filename = "mcp_server/__init__.py"
-    content  = file("${path.module}/../mcp_server/__init__.py")
-  }
-  source {
-    filename = "requirements-server.txt"
-    content  = file("${path.module}/../requirements-server.txt")
-  }
-  source {
-    filename = "connect.codex"
-    content  = file("${path.module}/../connect.codex")
-  }
-  source {
-    filename = "catalogue.json"
-    content  = file("${path.module}/../build/catalogue.json")
-  }
+  source_dir  = "${path.module}/../build/server"
+
 }
 resource "aws_s3_object" "server" {
   bucket = aws_s3_bucket.artifacts.id
@@ -135,11 +118,20 @@ resource "aws_instance" "server" {
   iam_instance_profile        = aws_iam_instance_profile.instance.name
   user_data_replace_on_change = true
   user_data = templatefile("${path.module}/user-data.sh.tftpl", {
-    bucket   = aws_s3_bucket.artifacts.id
-    key      = aws_s3_object.server.key
-    sha256   = data.archive_file.server.output_sha256
-    region   = var.region
-    hostname = local.hostname
+    bucket                   = aws_s3_bucket.artifacts.id
+    key                      = aws_s3_object.server.key
+    sha256                   = data.archive_file.server.output_sha256
+    region                   = var.region
+    hostname                 = local.hostname
+    origin_hostname          = local.origin_hostname
+    origin_secret            = random_password.origin.result
+    trusted_proxies          = join(" ", data.aws_ip_ranges.cloudfront.cidr_blocks)
+    issuer                   = "https://${aws_cognito_user_pool.users.endpoint}"
+    client_id                = aws_cognito_user_pool_client.mcp.id
+    audit_log_group          = aws_cloudwatch_log_group.audit.name
+    login_domain             = "https://${local.auth_host}"
+    submission_app_enabled   = var.submission_app_enabled
+    submission_app_parameter = local.submission_app_parameter
   })
   metadata_options {
     http_tokens                 = "required"
@@ -153,7 +145,7 @@ resource "aws_instance" "server" {
   }
   credit_specification { cpu_credits = "standard" }
   tags       = { Name = "personal-marketplace-mcp" }
-  depends_on = [aws_iam_role_policy_attachment.ssm, aws_iam_role_policy.artifacts]
+  depends_on = [aws_iam_role_policy_attachment.ssm, aws_iam_role_policy.artifacts, aws_iam_role_policy.audit, aws_iam_role_policy.submission_app]
 }
 
 output "instance_id" { value = aws_instance.server.id }

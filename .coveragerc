@@ -5,6 +5,3 @@ relative_files = True
 scripts =
     scripts
     */marketplace/scripts
-mcp_server =
-    mcp_server
-    */marketplace/mcp_server

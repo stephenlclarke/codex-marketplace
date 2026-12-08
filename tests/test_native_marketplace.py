@@ -79,6 +79,7 @@ class NativeMarketplaceTests(unittest.TestCase):
                 "node_modules",
                 ".terraform",
                 "build",
+                "target",
                 "release-plan.json",
             ),
         )

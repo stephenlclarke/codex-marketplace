@@ -11,50 +11,48 @@ import urllib.request
 
 REMOTE_CHECK = r'''set -eu
 cloud-init status --wait
-systemctl is-active marketplace caddy
-python3.12 - <<'PY'
+systemctl is-active marketplace caddy amazon-cloudwatch-agent
+python3 - <<'PY'
 import json
 from pathlib import Path
-import socket
-import ssl
 import time
+import urllib.error
 import urllib.request
 
 env = dict(line.split('=', 1) for line in Path('/etc/marketplace.env').read_text().splitlines())
 hostname = env['MARKETPLACE_PUBLIC_HOST']
-url = 'https://' + hostname + '/mcp'
-# Caddy starts before initial certificate issuance has finished.
-certificate_deadline = time.monotonic() + 180
+base = 'https://' + hostname
+# Allow certificate issuance, edge propagation and the previous DNS TTL to expire.
+deadline = time.monotonic() + 900
 while True:
     try:
-        with socket.create_connection((hostname, 443), timeout=15) as connection:
-            with ssl.create_default_context().wrap_socket(connection, server_hostname=hostname) as tls:
-                certificate = tls.getpeercert()
-                print(json.dumps({'tls': tls.version(), 'issuer': certificate['issuer'],
-                                  'expires': certificate['notAfter']}))
+        with urllib.request.urlopen(base + '/health', timeout=15) as response:
+            assert json.load(response) == {'status': 'ok'}
         break
-    except (OSError, ssl.SSLError):
-        if time.monotonic() >= certificate_deadline:
+    except (OSError, AssertionError):
+        if time.monotonic() >= deadline:
             raise
         time.sleep(5)
-headers = {'Authorization': 'Bearer ' + env['MARKETPLACE_MCP_TOKEN'],
-           'Content-Type': 'application/json',
-           'Accept': 'application/json, text/event-stream'}
-def call(method, params):
-    body = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params}).encode()
-    request = urllib.request.Request(url, data=body, headers=headers)
-    with urllib.request.urlopen(request, timeout=30) as response:
-        result = json.load(response)
-    assert 'error' not in result, 'MCP protocol error'
-    return result['result']
-tools = call('tools/list', {})['tools']
-assert {tool['name'] for tool in tools} == {'list_skills', 'get_skill'}
-assert all(tool['annotations']['readOnlyHint'] for tool in tools)
-listing = call('tools/call', {'name': 'list_skills', 'arguments': {}})
-assert not listing.get('isError'), 'Catalogue tool failed'
-result = call('tools/call', {'name': 'get_skill', 'arguments': {'name': 'publish-skill'}})
-assert not result.get('isError'), 'Skill detail tool failed'
-print('Authenticated HTTPS: tool discovery, catalogue and skill retrieval passed')
+with urllib.request.urlopen(base + '/.well-known/oauth-protected-resource', timeout=15) as response:
+    metadata = json.load(response)
+assert metadata['resource'] == base + '/mcp'
+assert metadata['authorization_servers'] == [env['MARKETPLACE_ISSUER']]
+assert env['MARKETPLACE_CLIENT_IDS'] in metadata['oauth_client_ids']
+request = urllib.request.Request('http://127.0.0.1:8000/mcp', data=b'{}', headers={
+    'Host': hostname, 'Authorization': 'Bearer not-a-token',
+    'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'})
+try:
+    urllib.request.urlopen(request, timeout=15)
+except urllib.error.HTTPError as error:
+    assert error.code == 401
+    assert 'oauth-protected-resource' in error.headers['WWW-Authenticate']
+else:
+    raise AssertionError('Invalid credential was accepted')
+records = Path('/var/log/marketplace/audit.jsonl').read_text().splitlines()
+assert any(json.loads(line).get('http_status') == 401 for line in records)
+assert all('not-a-token' not in line for line in records)
+print('Verified origin services, public HTTPS, OAuth discovery, invalid-token rejection and audit recording')
+print('Interactive owner sign-in and passkey enrolment require the user; no connected session is claimed by this check')
 PY
 '''
 
@@ -83,10 +81,10 @@ def main() -> None:
     invocation = json.loads(command(
         "aws", "ssm", "send-command", "--region", "eu-north-1",
         "--instance-ids", instance, "--document-name", "AWS-RunShellScript",
-        "--parameters", json.dumps({"commands": [REMOTE_CHECK], "executionTimeout": ["900"]}),
+        "--parameters", json.dumps({"commands": [REMOTE_CHECK], "executionTimeout": ["1200"]}),
         "--output", "json",
     ))["Command"]["CommandId"]
-    deadline = time.monotonic() + 960
+    deadline = time.monotonic() + 1260
     while time.monotonic() < deadline:
         response = json.loads(command(
             "aws", "ssm", "get-command-invocation", "--region", "eu-north-1",
@@ -112,6 +110,7 @@ def main() -> None:
         instructions = response.read().decode()
         assert "list_skills" in instructions and "get_skill" in instructions
         assert "Never ask me to" in instructions
+        assert "help" in instructions
     try:
         urllib.request.urlopen(endpoint, timeout=15)
     except urllib.error.HTTPError as error:

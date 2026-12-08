@@ -27,9 +27,9 @@ setup:
 	$(VENV)/bin/python -m pip install --disable-pip-version-check -r requirements-ci.txt
 	npm ci --ignore-scripts
 
-check: validate-pending native-contract-pending test security candidate markdown
+check: server-check validate-pending native-contract-pending test security candidate markdown
 
-release-check: validate native-contract test security install-smoke markdown
+release-check: server-check validate native-contract test security install-smoke markdown
 
 validate:
 	$(PYTHON) scripts/validate.py
@@ -45,7 +45,7 @@ native-contract-pending:
 
 test:
 	COVERAGE_FILE="$(CURDIR)/.coverage" $(PYTHON) -m coverage erase
-	COVERAGE_ACTIVE=1 COVERAGE_FILE="$(CURDIR)/.coverage" $(PYTHON) -m coverage run --parallel-mode --branch --source=scripts,mcp_server -m unittest discover -s tests -v
+	COVERAGE_ACTIVE=1 COVERAGE_FILE="$(CURDIR)/.coverage" $(PYTHON) -m coverage run --parallel-mode --branch --source=scripts -m unittest discover -s tests -v
 	COVERAGE_FILE="$(CURDIR)/.coverage" $(PYTHON) -m coverage combine
 	COVERAGE_FILE="$(CURDIR)/.coverage" $(PYTHON) -m coverage report --fail-under=$(COVERAGE_MINIMUM)
 
@@ -75,18 +75,22 @@ new-skill:
 .PHONY: server-setup server-check catalogue infra-check infra-plan
 
 server-setup:
-	$(PYTHON) -m pip install --require-hashes -r requirements-server.txt
+	$(CARGO) fetch --locked
 
-server-check:
-	$(PYTHON) -m unittest discover -s tests -p test_mcp_server.py -v
+server-check: $(LLVM_COV)
+	$(CARGO) fmt --all -- --check
+	mkdir -p build
+	$(CARGO) clippy --locked --all-targets --message-format=json -- -D warnings > build/clippy.json
+	PATH="$(dir $(LLVM_COV)):$$PATH" $(CARGO) llvm-cov --locked --all-targets --lcov --output-path build/rust.lcov --fail-under-lines 90
 
 catalogue:
 	$(PYTHON) scripts/build_catalogue.py --output build/catalogue.json
 
-infra-check:
+infra-check: deployment-catalogue
+	$(MAKE) server-package
 	terraform -chdir=infra fmt -check -recursive
-	terraform -chdir=infra init -backend=false -input=false
-	terraform -chdir=infra validate
+	TF_DATA_DIR="$(CURDIR)/build/terraform-check" terraform -chdir=infra init -backend=false -input=false
+	TF_DATA_DIR="$(CURDIR)/build/terraform-check" terraform -chdir=infra validate
 
 infra-plan:
 	mkdir -p build
@@ -108,7 +112,11 @@ infra-init:
 infra-apply:
 	terraform -chdir=infra apply -input=false ../build/infra.tfplan
 
-aws-deploy: catalogue infra-init infra-plan infra-apply
+aws-deploy: catalogue
+	$(MAKE) server-package
+	$(MAKE) infra-init
+	$(MAKE) infra-plan
+	$(MAKE) infra-apply
 
 bootstrap-init:
 	terraform -chdir=infra/bootstrap init -input=false
@@ -145,16 +153,52 @@ rollback-reference:
 	bash scripts/rollback_reference.sh
 
 .PHONY: dependency-audit
-dependency-audit:
-	$(PYTHON) -m pip_audit --disable-pip --require-hashes --cache-dir build/pip-audit-cache -r requirements-server.txt
+dependency-audit: rust-audit
+	$(PYTHON) -m pip_audit --disable-pip --require-hashes --cache-dir build/pip-audit-cache -r requirements-ci.txt
 	npm audit --audit-level=high
 
 .PHONY: dependency-lock coverage-report
 
 dependency-lock:
-	uv --system-certs pip compile requirements-server.in --generate-hashes --universal --quiet --output-file requirements-server.txt
 	uv --system-certs pip compile requirements-ci.in --generate-hashes --universal --quiet --output-file requirements-ci.txt
 
 coverage-report:
 	mkdir -p build
 	$(PYTHON) -m coverage xml -o build/coverage.xml
+	@test -f build/rust.lcov
+
+CARGO ?= cargo
+LLVM_COV := $(CURDIR)/build/tools/llvm-cov-0.9.4/bin/cargo-llvm-cov
+CARGO_ZIGBUILD := $(CURDIR)/build/tools/zigbuild-0.24.1/bin/cargo-zigbuild
+CARGO_AUDIT := $(CURDIR)/build/tools/audit-0.23.0/bin/cargo-audit
+
+.PHONY: server-build server-package rust-audit
+
+$(LLVM_COV):
+	$(CARGO) install --locked --root $(CURDIR)/build/tools/llvm-cov-0.9.4 cargo-llvm-cov --version 0.9.4
+
+$(CARGO_AUDIT):
+	$(CARGO) install --locked --root $(CURDIR)/build/tools/audit-0.23.0 cargo-audit --version 0.23.0
+
+$(CARGO_ZIGBUILD):
+	$(CARGO) install --locked --root $(CURDIR)/build/tools/zigbuild-0.24.1 cargo-zigbuild --version 0.24.1
+
+server-build: $(CARGO_ZIGBUILD)
+	PATH="$(dir $(CARGO_ZIGBUILD)):$(CURDIR)/$(VENV)/bin:$$PATH" $(CARGO) zigbuild --locked --release --target aarch64-unknown-linux-musl
+
+server-package: server-build
+	rm -rf build/server
+	mkdir -p build/server
+	cp $${CARGO_TARGET_DIR:-target}/aarch64-unknown-linux-musl/release/marketplace build/catalogue.json build/server/
+
+rust-audit: $(CARGO_AUDIT)
+	PATH="$(dir $(CARGO_AUDIT)):$$PATH" $(CARGO) audit --deny warnings
+
+override SUBMISSION_APP_ID := $(value APP_ID)
+override SUBMISSION_INSTALLATION_ID := $(value INSTALLATION_ID)
+override SUBMISSION_KEY_FILE := $(value KEY_FILE)
+export SUBMISSION_APP_ID SUBMISSION_INSTALLATION_ID SUBMISSION_KEY_FILE
+
+.PHONY: submission-app-store
+submission-app-store:
+	$(PYTHON) scripts/configure_submissions.py

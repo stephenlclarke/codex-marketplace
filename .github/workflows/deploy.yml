@@ -15,12 +15,14 @@ jobs:
     if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && github.actor_id == '22142777') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.actor.id == 22142777 && github.event.workflow_run.head_repository.id == 1488444792 && github.event.workflow_run.head_branch == 'main'))
     runs-on: ubuntu-latest
     environment: aws-deploy
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
     env:
       AWS_REGION: eu-north-1
+      TF_VAR_owner_email: ${{ secrets.OWNER_EMAIL }}
+      TF_VAR_submission_app_enabled: ${{ vars.SUBMISSION_APP_ENABLED || 'false' }}
       PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
       PORKBUN_SECRET_KEY: ${{ secrets.PORKBUN_SECRET_KEY }}
     steps:
@@ -29,6 +31,11 @@ jobs:
           repository: stephenlclarke/codex-marketplace
           ref: release
           persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy, llvm-tools-preview
+          target: aarch64-unknown-linux-musl
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
