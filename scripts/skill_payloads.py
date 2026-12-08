@@ -107,11 +107,9 @@ def _validate_python(path: Path, root: Path) -> None:
         compile(path.read_bytes(), str(path), "exec")
     except (OSError, SyntaxError) as error:
         detail = error.msg if isinstance(error, SyntaxError) else str(error)
-        line = (
-            f" line {error.lineno}"
-            if isinstance(error, SyntaxError) and error.lineno
-            else ""
-        )
+        line = ""
+        if isinstance(error, SyntaxError) and error.lineno:
+            line = f" line {error.lineno}"
         raise ValueError(
             f"{_relative(path, root)} failed Python syntax validation{line}: {detail}"
         ) from error
