@@ -1,6 +1,6 @@
 interface:
-  display_name: Publish a Skill
-  short_description: Submit a reusable cloud or general skill
-  default_prompt: Use $publish-skill to prepare this workflow for the marketplace.
+  display_name: Prepare a Skill
+  short_description: Prepare a skill and check MCP publishing access
+  default_prompt: Use $publish-skill to prepare this workflow and check the server's submission capability.
 policy:
   allow_implicit_invocation: false

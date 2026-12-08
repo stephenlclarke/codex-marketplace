@@ -1,16 +1,14 @@
 ---
 name: publish-skill
-description: Prepare and submit a reusable AWS or general-purpose workflow to this personal marketplace when the user asks to publish a skill.
+description: Prepare a reusable skill proposal and check authorised MCP submission access when the user wants to add a skill to this marketplace.
 ---
 
-# Publish a Skill
+# Prepare a Skill for the Marketplace
 
-Turn the current chat's checked result into a focused, reusable skill. Use the user's corrections and preserve exact technical terms. Keep company-specific content, credentials and private incident evidence out of the package.
+Use the connected marketplace MCP server for every marketplace operation. Keep the user's instructions, corrections and checked results together. Do not clone a repository, run Git, call GitHub directly or install local skill files as a substitute for an MCP tool.
 
-1. Inspect the current repository, branch, remote and local changes. The source repository is `stephenlclarke/codex-marketplace`; start a clean branch from current `main` and preserve unrelated work.
-2. Use `make new-skill NAME=<name>` to create `plugins/<name>/skills/<name>/`. Complete the instructions, `agents/openai.yaml` and `publisher.yaml`. Put supporting files within that skill directory. Do not edit generated manifests or catalogue entries.
-3. State what the skill does, when to use it, its required inputs, its allowed actions and how to verify the result. AWS access must use the user's selected account and role. Read-only work does not authorise deployment or IAM changes.
-4. Remove customer details, internal URLs and organisation-specific defaults. Reference supported public tools and documentation. Do not copy tokens or credentials into files or examples.
-5. Run `make check`. Fix validation failures before preparing the submission. Each pull request changes one skill. Use `feat(<name>): ...` for new behaviour, `fix(<name>): ...` for a correction, or a breaking-change marker for incompatible changes.
-6. Commit the change and open a pull request when the user has asked to submit or publish it. Report its exact link and validation results. A publishing request does not authorise merging or changing installed skills.
-7. After an authorised merge, check the release workflow, the generated `release` branch and the immutable `skill/<name>/v<version>` tag. Report source submission and verified publication as separate states.
+1. Discover the server's current tools and use `list_skills` to check for an existing skill with the same purpose. Read a relevant skill with `get_skill` before proposing a duplicate.
+2. Explain the publishing capability accurately. The current server exposes only `list_skills` and `get_skill`; it cannot accept or publish submissions. A read-access token does not grant submission permission.
+3. If the user wants a proposal, prepare its name, purpose, activation conditions, required inputs, allowed actions and verification steps in the chat. Keep credentials, private incident details and employer-specific material out of the proposal.
+4. When a submission tool is available in a later server version, use only that tool and the user's server-authorised identity. Let the server enforce permission and validation. Do not invent a tool name, use another person's credential or bypass a rejection with a local workflow.
+5. Treat submission, review and publication as separate states. Report a submission or publication only when the server returns evidence of that state. A proposed skill does not become published merely because its text exists in the chat.
