@@ -4,7 +4,7 @@ Terraform deploys the stateless Rust MCP service on ARM64 Lambda behind API Gate
 
 ## Deployment
 
-Only the owner can merge to `main`. The Make-driven publisher generates the checked release snapshot from that source. Its successful run triggers the protected AWS deployment workflow. That workflow builds the Rust bootstrap and catalogue, plans against the existing S3 backend, applies the saved plan, then verifies the actual Lambda code and HTTPS service. The old endpoint is disposable. Terraform forgets its exact resources without destroying them; the owner retires them only after Lambda code, HTTPS, authentication, origin controls and audit delivery are verified. Its package remains available until rollback cleanup.
+Only the owner can merge to `main`. The Make-driven publisher generates the checked release snapshot from that source. Its successful run triggers the protected AWS deployment workflow. That workflow builds the Rust bootstrap and catalogue, plans against the existing S3 backend, applies the saved plan, then verifies the actual Lambda code and HTTPS service. Verify deployed code, HTTPS, authentication boundaries, origin controls and audit delivery before removing superseded hosting resources or packages.
 
 The deployment uses a repository-bound GitHub OIDC identity. Its account check must pass. Keep the existing backend bucket, state key and private bootstrap state. Do not create an alternate hosting state to work around local network restrictions.
 
@@ -53,5 +53,3 @@ The SES account is currently in its sandbox. Each invited recipient, including t
 Cognito requires `PASSWORD` in its allowed first-factor list even when users start with email codes and enrol passkeys. The fallback policy requires at least sixteen characters and mixed character types. No password is assigned by this Terraform configuration. The deployment validates the required factor and SES configuration before applying a saved plan.
 
 Passkeys require user verification. Cognito selects its managed-login prefix domain as the relying-party ID when that domain is created. The user-pool configuration leaves the optional relying-party ID unset because the reserved Cognito hostname is not valid until the domain exists. See the [Cognito passkey configuration](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-authentication-flow-methods.html).
-
-If initial pool configuration fails after AWS creates the pool, first correct the service error and inspect the retained pool. The owner can then manually run the deployment workflow with `recover_user_pool` enabled. Its fixed Make target clears only that pool's failed-creation marker under Terraform's normal state lock, so the saved plan updates the existing pool instead of destroying it. Automatic deployments never enable this recovery.

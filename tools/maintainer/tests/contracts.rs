@@ -424,8 +424,10 @@ fn cost_checks_limit_their_authority_and_preserve_annotation_costs() {
         ("GITHUB_TOKEN".into(), "excluded".into()),
         ("AWS_SECRET_ACCESS_KEY".into(), "excluded".into()),
         ("PATH".into(), "/bin".into()),
+        ("GITHUB_REF_TYPE".into(), "branch".into()),
     ]);
-    assert_eq!(env.len(), 2);
+    assert_eq!(env.len(), 3);
+    assert!(env.contains(&("GITHUB_REF_TYPE".into(), "branch".into())));
     let message = "Policy advice ".repeat(400)
         + "\n**Monthly estimate increased by $10**\nNew monthly cost $17\nThis comment is updated.";
     let annotation = costs::annotation_text(&message, "infra/main.tf", 1, false).unwrap();

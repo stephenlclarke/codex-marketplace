@@ -161,6 +161,7 @@ pub fn vendor_environment(
         "GITHUB_HEAD_REF",
         "GITHUB_BASE_REF",
         "GITHUB_REF_NAME",
+        "GITHUB_REF_TYPE",
         "INFRACOST_CLI_AUTHENTICATION_TOKEN",
     ];
     values
