@@ -148,3 +148,13 @@ rollback-reference:
 dependency-audit:
 	$(PYTHON) -m pip_audit --disable-pip --require-hashes --cache-dir build/pip-audit-cache -r requirements-server.txt
 	npm audit --audit-level=high
+
+.PHONY: dependency-lock coverage-report
+
+dependency-lock:
+	uv --system-certs pip compile requirements-server.in --generate-hashes --universal --quiet --output-file requirements-server.txt
+	uv --system-certs pip compile requirements-ci.in --generate-hashes --universal --quiet --output-file requirements-ci.txt
+
+coverage-report:
+	mkdir -p build
+	$(PYTHON) -m coverage xml -o build/coverage.xml
