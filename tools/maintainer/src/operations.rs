@@ -655,6 +655,31 @@ pub fn unpack_zig(target: &Path, data: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// Cognito service constraints absent from Terraform's structural validation.
+pub fn validate_authentication_plan(plan: &Value) -> Result<()> {
+    for resource in plan["resource_changes"].as_array().into_iter().flatten() {
+        if resource["type"] != "aws_cognito_user_pool" {
+            continue;
+        }
+        let after = &resource["change"]["after"];
+        let Some(factors) = after["sign_in_policy"][0]["allowed_first_auth_factors"].as_array()
+        else {
+            continue;
+        };
+        ensure!(
+            factors.iter().any(|factor| factor == "PASSWORD"),
+            "Cognito requires PASSWORD among the first authentication factors"
+        );
+        if factors.iter().any(|factor| factor == "EMAIL_OTP") {
+            ensure!(
+                after["email_configuration"][0]["email_sending_account"] == "DEVELOPER",
+                "Cognito email codes require the verified SES delivery configuration"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Reconcile the disposable prototype directly into the desired serverless stack.
 pub fn deploy(root: &Path) -> Result<()> {
     let plan = crate::json(
@@ -680,7 +705,13 @@ pub fn deploy(root: &Path) -> Result<()> {
         "terraform",
         &["-chdir=infra", "plan", "-out=../build/infra.tfplan"],
     )?;
-    crate::costs::plan_summary(root, &root.join("build/infra.tfplan"))?;
+    let plan = crate::json(
+        root,
+        "terraform",
+        &["-chdir=infra", "show", "-json", "../build/infra.tfplan"],
+    )?;
+    validate_authentication_plan(&plan)?;
+    crate::costs::summarize_plan(&plan)?;
     crate::run(
         root,
         "terraform",

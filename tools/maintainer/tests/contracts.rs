@@ -731,3 +731,52 @@ fn native_rust_parser_checks_python_payloads_without_executing_them() {
         assert!(source::payloads(&directory, &repo.root).is_err());
     }
 }
+
+#[test]
+fn deployment_rejects_invalid_passwordless_service_policies_before_apply() {
+    let plan = |factors: Value, sender: &str| json!({"resource_changes":[{"type":"aws_cognito_user_pool","change":{"after":{"sign_in_policy":[{"allowed_first_auth_factors":factors}],"email_configuration":[{"email_sending_account":sender}]}}}]});
+    assert!(operations::validate_authentication_plan(&json!({})).is_ok());
+    assert!(operations::validate_authentication_plan(&json!({"resource_changes":[{"type":"aws_s3_bucket"},{"type":"aws_cognito_user_pool","change":{"after":null}}]})).is_ok());
+    assert!(
+        operations::validate_authentication_plan(&plan(
+            json!(["EMAIL_OTP", "WEB_AUTHN"]),
+            "DEVELOPER"
+        ))
+        .is_err()
+    );
+    assert!(
+        operations::validate_authentication_plan(&plan(
+            json!(["PASSWORD", "EMAIL_OTP"]),
+            "COGNITO_DEFAULT"
+        ))
+        .is_err()
+    );
+    for factors in [
+        json!(["PASSWORD"]),
+        json!(["PASSWORD", "EMAIL_OTP", "WEB_AUTHN"]),
+    ] {
+        operations::validate_authentication_plan(&plan(factors, "DEVELOPER")).unwrap();
+    }
+    for code in [
+        "AccessDeniedException",
+        "AccessDenied",
+        "InvalidParameterException",
+        "InvalidParameterValueException",
+        "InvalidRequestException",
+        "ThrottlingException",
+        "TooManyRequestsException",
+        "InvalidViewerCertificate",
+        "LimitExceededException",
+        "SubscriptionRequiredException",
+    ] {
+        let text = format!("{code}: confidential credential must-not-escape");
+        assert_eq!(
+            marketplace_maintainer::diagnostic_class(text.as_bytes()),
+            code
+        );
+    }
+    assert_eq!(
+        marketplace_maintainer::diagnostic_class(b"unrecognised confidential output"),
+        "unclassified"
+    );
+}
