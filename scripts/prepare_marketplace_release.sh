@@ -6,7 +6,7 @@ source_head="$(git rev-parse origin/main)"
 echo "source_head=$source_head" >> "$GITHUB_OUTPUT"
 if git show-ref --verify --quiet refs/remotes/origin/release; then
   previous_source="$(python3 scripts/release_marker.py find-source --ref origin/release)"
-  if [ -z "$previous_source" ]; then
+  if [[ -z "$previous_source" ]]; then
     echo "The release branch has no valid marketplace release marker" >&2
     exit 1
   fi

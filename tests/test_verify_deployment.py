@@ -40,7 +40,7 @@ class DeploymentVerificationTests(unittest.TestCase):
         error = urllib.error.HTTPError("https://example.test/mcp", 401, "Unauthorised", {}, None)
         with (
             mock.patch.object(verify_deployment, "command", side_effect=self.responses()) as command,
-            mock.patch.object(verify_deployment.urllib.request, "urlopen", side_effect=[self.health_response(), error]),
+            mock.patch.object(verify_deployment.urllib.request, "urlopen", side_effect=[self.health_response(), io.BytesIO(b"list_skills get_skill Never ask me to"), error]),
         ):
             verify_deployment.main()
         self.assertIn("i-example", command.call_args_list[2].args)
@@ -58,7 +58,7 @@ class DeploymentVerificationTests(unittest.TestCase):
     def test_an_unauthenticated_success_is_a_failure(self) -> None:
         with (
             mock.patch.object(verify_deployment, "command", side_effect=self.responses()),
-            mock.patch.object(verify_deployment.urllib.request, "urlopen", side_effect=[self.health_response(), io.BytesIO(b'{}')]),
+            mock.patch.object(verify_deployment.urllib.request, "urlopen", side_effect=[self.health_response(), io.BytesIO(b'list_skills get_skill Never ask me to'), io.BytesIO(b'{}')]),
         ):
             with self.assertRaisesRegex(RuntimeError, "Unauthenticated"):
                 verify_deployment.main()
@@ -67,7 +67,7 @@ class DeploymentVerificationTests(unittest.TestCase):
         error = urllib.error.HTTPError("https://example.test/mcp", 502, "Bad gateway", {}, None)
         with (
             mock.patch.object(verify_deployment, "command", side_effect=self.responses()),
-            mock.patch.object(verify_deployment.urllib.request, "urlopen", side_effect=[self.health_response(), error]),
+            mock.patch.object(verify_deployment.urllib.request, "urlopen", side_effect=[self.health_response(), io.BytesIO(b"list_skills get_skill Never ask me to"), error]),
         ):
             with self.assertRaises(urllib.error.HTTPError):
                 verify_deployment.main()

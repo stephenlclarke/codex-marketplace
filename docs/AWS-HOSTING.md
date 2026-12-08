@@ -8,7 +8,7 @@ The current account uses a six-month credit plan. It does not provide an indefin
 
 ## Service boundary
 
-The server reads a generated release catalogue. Its tools cannot run commands, write to GitHub or call Bedrock. Bearer authentication protects every route except `/health`. The token is generated on the instance, stored in a root-readable file and is absent from Terraform state and source. Systemd runs the service as an unprivileged user on `127.0.0.1:8000`.
+The server reads a generated release catalogue. Its tools cannot run commands, write to GitHub or call Bedrock. Bearer authentication protects every route except `/health` and the read-only connection instructions at `/connect.codex`. The token is generated on the instance, stored in a root-readable file and is absent from Terraform state and source. Systemd runs the service as an unprivileged user on `127.0.0.1:8000`.
 
 Terraform creates one ARM Amazon Linux 2023 instance, encrypted 8 GiB gp3 disk, private S3 artifact bucket and an instance role limited to artifact reads plus Session Manager. IMDSv2 is mandatory. CPU credits use standard mode. Only ports 80 and 443 are open. Caddy handles certificate validation, HTTP redirects and HTTPS. No SSH ingress, load balancer or NAT gateway is created. The instance has a stable Elastic IP address for outbound package, S3 and SSM access; this address can consume credit even when inbound ports are closed.
 
