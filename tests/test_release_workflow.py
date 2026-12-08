@@ -20,7 +20,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
             ]
             self.assertTrue(identity_steps)
             self.assertEqual(job["environment"], "marketplace-release")
-            self.assertEqual(job["if"], "github.ref == 'refs/heads/main' && github.actor == 'stephenlclarke'")
+            self.assertEqual(job["if"], "github.ref == 'refs/heads/main' && github.actor_id == '22142777'")
             self.assertEqual(
                 identity_steps[0]["with"]["private-key"],
                 "${{ secrets.RELEASE_APP_PRIVATE_KEY }}",
@@ -63,6 +63,6 @@ class ReleaseWorkflowTests(unittest.TestCase):
         workflow = yaml.load((ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader)
         condition = workflow["jobs"]["deploy"]["if"]
         self.assertIn("github.ref == 'refs/heads/main'", condition)
-        self.assertIn("github.actor == 'stephenlclarke'", condition)
-        self.assertIn("github.event.workflow_run.actor.login == 'stephenlclarke'", condition)
+        self.assertIn("github.actor_id == '22142777'", condition)
+        self.assertIn("github.event.workflow_run.actor.id == 22142777", condition)
         self.assertNotIn("pull_request_target", workflow["on"])

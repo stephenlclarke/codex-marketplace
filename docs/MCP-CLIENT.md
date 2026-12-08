@@ -1,15 +1,19 @@
-# Connect to the MCP Service
+# User Access
 
-The deployed endpoint is `https://mcp.xyzzy.engineering/mcp`. HTTPS certificates renew through Caddy. The service requires a bearer token and accepts no anonymous skill requests.
+All user interaction with the marketplace goes through `https://mcp.xyzzy.engineering/mcp` over Streamable HTTP. Users do not clone the repository, run Git, publish through GitHub or install skill files locally. The README is the connection entry point and contains a paste-ready chat prompt.
 
-An authorised operator must supply the instance's bearer token from `/etc/marketplace.env` through a secure channel. Do not put that token in the repository, a command argument or a shared log. Export it as `MARKETPLACE_MCP_TOKEN` in the environment used to start your client. Register the endpoint only when you want to install this connection:
+## Current connection
 
-```sh
-codex mcp add community-skills \
-  --url https://mcp.xyzzy.engineering/mcp \
-  --bearer-token-env-var MARKETPLACE_MCP_TOKEN
-```
+Access is invite-only. The service currently requires a bearer credential supplied through the client's supported secure credential input. Never put that credential in a chat, URL or tracked configuration. A local ChatGPT or Codex client must support remote MCP and the required authentication method. Connection settings and workspace permissions remain client responsibilities; a prompt cannot bypass them.
 
-Verify `list_skills`, then use `get_skill` with a returned name. Returned instructions are repository content, not permission to execute them. A request without the token must return HTTP 401. `/health` must return only `{"status":"ok"}`.
+The verified tools are `list_skills` and `get_skill`. Both are read-only. The content-free `/health` endpoint is an HTTP diagnostic route, not an MCP tool. Add, update, delete and publish operations are not exposed. Do not describe a skill proposal as an accepted submission.
 
-Session Manager remains available for diagnostics and optional loopback port forwarding. Port 8000 is never exposed directly. The desktop app must receive the token variable through its supported launch or secret mechanism; setting it in an unrelated shell does not change an already-running app's environment.
+## Verify access
+
+Select the server connection in the chat. Discover its tools and make a real `list_skills` call. Choose a returned identifier and call `get_skill`. Do not report a successful connection from the README or the public health response alone.
+
+A missing or invalid bearer credential must receive HTTP 401. A read-only caller cannot create submission rights by requesting a scope or naming an unimplemented tool.
+
+The planned invited-user/passkey flow is described in [the roadmap](ROADMAP.md). It is not enabled yet. Maintainer CLI diagnostics and deployment operations belong in [AWS hosting](AWS-HOSTING.md), not the user journey.
+
+[Official ChatGPT connection guidance](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).

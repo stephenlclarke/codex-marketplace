@@ -17,16 +17,26 @@ import json
 from pathlib import Path
 import socket
 import ssl
+import time
 import urllib.request
 
 env = dict(line.split('=', 1) for line in Path('/etc/marketplace.env').read_text().splitlines())
 hostname = env['MARKETPLACE_PUBLIC_HOST']
 url = 'https://' + hostname + '/mcp'
-with socket.create_connection((hostname, 443), timeout=15) as connection:
-    with ssl.create_default_context().wrap_socket(connection, server_hostname=hostname) as tls:
-        certificate = tls.getpeercert()
-        print(json.dumps({'tls': tls.version(), 'issuer': certificate['issuer'],
-                          'expires': certificate['notAfter']}))
+# Caddy starts before initial certificate issuance has finished.
+certificate_deadline = time.monotonic() + 180
+while True:
+    try:
+        with socket.create_connection((hostname, 443), timeout=15) as connection:
+            with ssl.create_default_context().wrap_socket(connection, server_hostname=hostname) as tls:
+                certificate = tls.getpeercert()
+                print(json.dumps({'tls': tls.version(), 'issuer': certificate['issuer'],
+                                  'expires': certificate['notAfter']}))
+        break
+    except (OSError, ssl.SSLError):
+        if time.monotonic() >= certificate_deadline:
+            raise
+        time.sleep(5)
 headers = {'Authorization': 'Bearer ' + env['MARKETPLACE_MCP_TOKEN'],
            'Content-Type': 'application/json',
            'Accept': 'application/json, text/event-stream'}

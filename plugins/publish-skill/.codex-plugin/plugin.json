@@ -1,23 +1,23 @@
 {
   "name": "publish-skill",
-  "version": "1.0.0",
-  "description": "Prepare and submit a reusable AWS or general-purpose workflow to this personal marketplace when the user asks to publish a skill.",
+  "version": "2.0.0",
+  "description": "Prepare a reusable skill proposal and check authorised MCP submission access when the user wants to add a skill to this marketplace.",
   "author": {
     "name": "Stephen Clarke"
   },
   "skills": "./skills/",
   "interface": {
-    "displayName": "Publish a Skill",
-    "shortDescription": "Submit a reusable cloud or",
-    "longDescription": "Prepare and submit a reusable AWS or general-purpose workflow to this personal marketplace when the user asks to publish a skill.",
+    "displayName": "Prepare a Skill",
+    "shortDescription": "Prepare a skill and check MCP",
+    "longDescription": "Prepare a reusable skill proposal and check authorised MCP submission access when the user wants to add a skill to this marketplace.",
     "developerName": "Stephen Clarke",
     "category": "Developer Tools",
     "capabilities": [
-      "Prepare reusable skill instructions",
-      "Validate and submit a reviewed change"
+      "Prepare a reusable skill proposal",
+      "Check server-side publishing capability"
     ],
     "defaultPrompt": [
-      "Use $publish-skill to prepare this workflow for the marketplace."
+      "Use $publish-skill to prepare this workflow and check the server's submission capability."
     ]
   }
 }
