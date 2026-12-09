@@ -1,4 +1,6 @@
 {
-  "enabled": false,
-  "subject_sha256": []
+  "enabled": true,
+  "subject_sha256": [
+    "da95c20a62ad04283ee46d2bab4169b698faa763fe947cbedb420ece625b5055"
+  ]
 }

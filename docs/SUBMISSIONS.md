@@ -4,6 +4,8 @@ Users submit through `submit_skill` in their MCP client. The tool checks current
 
 ## Install the submission App
 
+Keep project-managed local keys, tokens and AWS login caches under `~/.secrets`. Use mode `0700` for credential directories and `0600` for files. `MARKETPLACE_APPS.json` records the installed App IDs, installation IDs and local key filenames; it contains no key values. The submission and publisher private keys are separate files named `MARKETPLACE_SUBMISSIONS_APP_PRIVATE_KEY.pem` and `MARKETPLACE_PUBLISHER_APP_PRIVATE_KEY.pem`.
+
 Create a private GitHub App owned by `stephenlclarke`. Disable webhooks, user authorisation and public installation. Grant repository contents read/write and pull requests read/write only; metadata read is implicit. Install it only on `stephenlclarke/codex-marketplace`. Do not grant administration, workflow, organisation or secret access. Use a dedicated App, not the owner's PAT or another project's credentials.
 
 Record its numeric App ID and installation ID. Generate its private key through GitHub's secure setup, keep the downloaded file outside this repository and restrict it to mode `0600`. With the personal AWS profile selected, store it using:
@@ -14,7 +16,7 @@ make submission-app-store APP_ID=<app-id> INSTALLATION_ID=<installation-id> KEY_
 
 The helper verifies the AWS account, validates the private key and writes one standard SSM SecureString parameter. It does not print the key or put it in command arguments, GitHub secrets, Terraform variables or state. Keep an owner-controlled recovery copy outside the repository. Rotate it through the same target when needed.
 
-Before enabling the submission App, also configure the separate publisher identity and release protections described below. Set the `aws-deploy` environment variable `SUBMISSION_APP_ENABLED=true` only after both Apps and their restrictions are verified. Deploy from `main` through the normal workflow. Lambda fetches the configuration directly from SSM into memory with its execution role. A configured but invalid App fails startup; an unconfigured deployment returns an explicit unavailable result from `submit_skill`.
+Before enabling the submission App, also configure the separate publisher identity and release protections described below. Set the `aws-deploy` environment variable `SUBMISSION_APP_ENABLED=true` only after both Apps, their restrictions and a real App-authenticated publication are verified. Deploy from `main` through the normal workflow. Lambda fetches the configuration directly from SSM into memory with its execution role. A configured but invalid App fails startup; an unconfigured deployment returns an explicit unavailable result from `submit_skill`.
 
 ## Protect the publishing identity
 
