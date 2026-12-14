@@ -8,6 +8,23 @@ Before registration, show the public-content warning in `connect.codex`: skills,
 
 The client discovers OAuth through the server's protected-resource metadata. It must support authorization-code flow with PKCE and a predefined Cognito public client. The metadata includes the public client ID. The owner must register the exact callback URI shown by the client; wildcards are not used. A client application registration is separate from admitting a person. A prompt cannot bypass client settings or workspace restrictions.
 
+### Codex callback
+
+The registered Codex loopback callback is `http://localhost:1455/callback/Vieatfp9qdI6`. The final path component is Codex's callback identifier for this server URL. Cognito does not advertise issuer-bound authorisation responses, so Codex appends that identifier. Configure the fixed listener port and exact callback together:
+
+```toml
+[mcp_servers.xyzzy-marketplace]
+url = "https://mcp.xyzzy.engineering/mcp"
+oauth_resource = "https://mcp.xyzzy.engineering/mcp"
+
+[mcp_servers.xyzzy-marketplace.oauth]
+client_id = "5fs11nd12qnkibf75c7b0ise5j"
+callback_url = "http://localhost:1455/callback/Vieatfp9qdI6"
+callback_port = 1455
+```
+
+Use `codex mcp login xyzzy-marketplace` after configuration. If Codex displays another callback, stop and have the owner register that exact URI. Keep the fixed port free during sign-in. An MCP tool connection does not establish that the client can render the gallery; verify the UI in that client separately.
+
 The user first signs in through the Cognito browser page using an email code. They then call `help`, open its passkey enrolment link in the same browser, complete device verification and return to their chat. Cognito does not automatically prompt administrator-created users to register a passkey. Passkeys are the preferred sign-in method; email OTP remains available for initial enrolment and recovery. Never enter a password, code, passkey response or token into chat.
 
 Access tokens last five minutes. A supported client refreshes them silently for up to 24 hours before another interactive sign-in is needed. The server validates every request. Revoking a refresh token or disabling a user stops future sessions; an already-issued access token can remain valid until expiry, with a 30-second clock allowance.
