@@ -10,7 +10,11 @@ variable "owner_email" {
 variable "oauth_callback_urls" {
   type        = set(string)
   description = "Exact approved client callbacks. Register any client-specific redirect shown by the MCP client before sign-in."
-  default     = ["https://chatgpt.com/connector_platform_oauth_redirect", "http://localhost:1455/callback"]
+  default = [
+    "https://chatgpt.com/connector_platform_oauth_redirect",
+    "http://localhost:1455/callback",
+    "http://localhost:1455/callback/Vieatfp9qdI6",
+  ]
   validation {
     condition     = alltrue([for url in var.oauth_callback_urls : startswith(url, "https://") || startswith(url, "http://localhost:")])
     error_message = "OAuth redirects must use HTTPS or an exact local-development localhost callback."
