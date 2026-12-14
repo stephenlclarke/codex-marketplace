@@ -1,0 +1,6 @@
+interface:
+  display_name: "verify marketplace release"
+  short_description: "Check a published skill through the connected marketplace and re"
+  default_prompt: "Use $verify-marketplace-release for the user's request."
+  icon_small: "./assets/icon.svg"
+  icon_large: "./assets/icon.svg"
