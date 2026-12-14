@@ -1,0 +1,27 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "author": {
+    "name": "Stephen Clarke"
+  },
+  "description": "Check a published skill through the connected marketplace and report its version, licence and any mismatch with the expected release.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "capabilities": [
+          "Check a published skill through the connected marketplace and re",
+          "Apply the verify-marketplace-release workflow"
+        ],
+        "category": "Shared Skills",
+        "defaultPrompt": [
+          "Use $verify-marketplace-release for the user's request."
+        ],
+        "developerName": "Stephen Clarke",
+        "displayName": "verify marketplace release",
+        "longDescription": "Check a published skill through the connected marketplace and report its version, licence and any mismatch with the expected release.",
+        "shortDescription": "Check a published skill"
+      }
+    }
+  },
+  "name": "verify-marketplace-release",
+  "version": "1.0.0"
+}

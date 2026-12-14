@@ -15,6 +15,18 @@
         "path": "./plugins/publish-skill",
         "source": "local"
       }
+    },
+    {
+      "category": "Shared Skills",
+      "name": "verify-marketplace-release",
+      "policy": {
+        "authentication": "ON_INSTALL",
+        "installation": "AVAILABLE"
+      },
+      "source": {
+        "path": "./plugins/verify-marketplace-release",
+        "source": "local"
+      }
     }
   ]
 }
