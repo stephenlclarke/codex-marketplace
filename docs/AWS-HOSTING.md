@@ -26,6 +26,8 @@ Cognito provides invite-only individual sign-in and passkeys. Supply the owner e
 
 ## Auditing and limits
 
+The Lambda adapter uses `requestContext.http.sourceIp` from the configured API/account for both audit source addresses and per-IP counters. It ignores forwarding headers when selecting the address. Check application and API Gateway records with the same gateway request ID when verifying attribution.
+
 Lambda sends structured application audit events to a private CloudWatch group with 90-day retention. API Gateway, redacted WAF logs and metadata-only CloudFront logging provide separate boundary records. Logs exclude credentials, request bodies, skill text and query values. A dashboard shows verified users, tools and rejected requests. There is no host log agent, local spool, SSH service or public EC2 address.
 
 API Gateway limits the service to five requests per second with a burst of ten. WAF applies a per-IP five-minute rate limit and an IP reputation rule. The application adds bounded limits per warm runtime, including per-user submissions, body size and concurrent work. The account's observed Lambda concurrency quota was ten on 8 December 2026. Do not treat per-runtime counters as a distributed per-user quota or a complete DDoS guarantee.

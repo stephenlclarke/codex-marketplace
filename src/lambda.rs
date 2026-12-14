@@ -91,32 +91,14 @@ impl Origin {
                 && context.account_id.as_deref() == Some(&self.account_id),
             "Unexpected API event source"
         );
-        let peer = context
+        // API Gateway supplies the client address independently of caller headers.
+        // Forwarding chains also contain CloudFront edges and untrusted input.
+        let source_ip = context
             .http
             .source_ip
             .as_deref()
             .context("API source address missing")?
             .parse::<IpAddr>()?;
-        // CloudFront appends the real viewer address. API Gateway can append the
-        // edge address; discard only that independently verified final peer.
-        // A rejected direct-origin request must not supply its own audit address.
-        let forwarded = if self.accepts(request) {
-            request.headers().get("x-forwarded-for")
-        } else {
-            None
-        };
-        let viewer = forwarded
-            .and_then(|h| h.to_str().ok())
-            .and_then(|value| {
-                value
-                    .rsplit(',')
-                    .map(str::trim)
-                    .map(str::parse::<IpAddr>)
-                    .collect::<std::result::Result<Vec<_>, _>>()
-                    .ok()
-            })
-            .and_then(|ips| ips.into_iter().find(|ip| *ip != peer))
-            .unwrap_or(peer);
         let request_id = context
             .request_id
             .clone()
@@ -130,7 +112,7 @@ impl Origin {
         );
         Ok(TransportIdentity {
             request_id,
-            source_ip: viewer,
+            source_ip,
         })
     }
 }

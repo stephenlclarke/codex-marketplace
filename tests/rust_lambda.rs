@@ -25,7 +25,7 @@ fn origin() -> Origin {
     .unwrap()
 }
 fn event(secret: Option<&str>) -> lambda_http::Request {
-    let mut value = json!({"version":"2.0","routeKey":"GET /health","rawPath":"/health","rawQueryString":"","headers":{"host":"origin.example.test","x-forwarded-for":"192.0.2.99, 203.0.113.8, 198.51.100.2","authorization":"Bearer test-client-credential"},"requestContext":{"accountId":"426770175389","apiId":"api123","domainName":"origin.example.test","domainPrefix":"origin","http":{"method":"GET","path":"/health","protocol":"HTTP/1.1","sourceIp":"198.51.100.2","userAgent":"test"},"requestId":"gateway-test-123","routeKey":"GET /health","stage":"$default","time":"08/Dec/2026:00:00:00 +0000","timeEpoch":0},"isBase64Encoded":false});
+    let mut value = json!({"version":"2.0","routeKey":"GET /health","rawPath":"/health","rawQueryString":"","headers":{"host":"origin.example.test","x-forwarded-for":"192.0.2.99, 203.0.113.8, 198.51.100.2","authorization":"Bearer test-client-credential"},"requestContext":{"accountId":"426770175389","apiId":"api123","domainName":"origin.example.test","domainPrefix":"origin","http":{"method":"GET","path":"/health","protocol":"HTTP/1.1","sourceIp":"203.0.113.8","userAgent":"test"},"requestId":"gateway-test-123","routeKey":"GET /health","stage":"$default","time":"08/Dec/2026:00:00:00 +0000","timeEpoch":0},"isBase64Encoded":false});
     if let Some(secret) = secret {
         value["headers"]["x-marketplace-origin"] = json!(secret);
     }
@@ -47,7 +47,7 @@ async fn unsigned_direct_api_requests_and_manufactured_context_are_rejected() {
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }
 #[tokio::test]
-async fn origin_adaptation_preserves_bearer_and_uses_last_verified_viewer() {
+async fn origin_adaptation_preserves_bearer_and_uses_gateway_client_address() {
     let app = Router::new().route(
         "/health",
         get(
@@ -438,7 +438,142 @@ fn rejected_origin_cannot_spoof_its_audit_address_or_log_credentials() {
         .unwrap();
     assert!(result.status.success());
     let output = String::from_utf8(result.stdout).unwrap();
-    assert!(output.contains("\"source_ip\":\"198.51.100.2\""));
-    assert!(!output.contains("\"source_ip\":\"203.0.113.8\""));
+    assert!(output.contains("\"source_ip\":\"203.0.113.8\""));
+    assert!(!output.contains("\"source_ip\":\"192.0.2.99\""));
     assert!(!output.contains("test-client-credential"));
+}
+
+fn viewer_event(address: &str, forwarded: Option<&str>) -> lambda_http::Request {
+    use lambda_http::{RequestExt, request::RequestContext};
+    let mut request = event(Some(&"a".repeat(48)));
+    let RequestContext::ApiGatewayV2(mut context) = request.request_context() else {
+        panic!("expected HTTP API context");
+    };
+    context.http.source_ip = Some(address.into());
+    request = request.with_request_context(RequestContext::ApiGatewayV2(context));
+    request.headers_mut().remove("x-forwarded-for");
+    if let Some(value) = forwarded {
+        request
+            .headers_mut()
+            .insert("x-forwarded-for", value.parse().unwrap());
+    }
+    request
+        .headers_mut()
+        .insert("x-real-ip", "192.0.2.99".parse().unwrap());
+    request
+        .headers_mut()
+        .insert("forwarded", "for=192.0.2.99".parse().unwrap());
+    request
+}
+
+#[tokio::test]
+async fn gateway_client_address_ignores_absent_malformed_and_forged_forwarding_headers() {
+    for address in ["203.0.113.8", "2001:db8::8"] {
+        for forwarded in [
+            None,
+            Some("invalid"),
+            Some("192.0.2.99"),
+            Some("192.0.2.99, 198.51.100.2"),
+        ] {
+            let app = Router::new().route(
+                "/health",
+                get(
+                    move |Extension(identity): Extension<TransportIdentity>| async move {
+                        assert_eq!(identity.source_ip.to_string(), address);
+                        "ok"
+                    },
+                ),
+            );
+            let response = lambda::dispatch(app, &origin(), viewer_event(address, forwarded))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+        }
+    }
+    for address in ["", "invalid"] {
+        let response = lambda::dispatch(
+            Router::new(),
+            &origin(),
+            viewer_event(address, Some("203.0.113.8")),
+        )
+        .await
+        .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+}
+
+#[tokio::test]
+async fn gateway_audit_and_ip_limit_share_the_client_address_and_separate_edge_neighbours() {
+    struct Verifier;
+    impl marketplace::auth::TokenVerifier for Verifier {
+        fn verify(&self, _: &str) -> Option<marketplace::auth::Principal> {
+            None
+        }
+    }
+    #[derive(Default)]
+    struct Audit(std::sync::Mutex<Vec<serde_json::Value>>);
+    impl marketplace::audit::AuditSink for Audit {
+        fn record(&self, event: &marketplace::audit::AuditEvent) -> bool {
+            self.0
+                .lock()
+                .unwrap()
+                .push(serde_json::to_value(event).unwrap());
+            true
+        }
+    }
+    let audit = Arc::new(Audit::default());
+    let config = marketplace::Config {
+        catalogue: Arc::new(
+            marketplace::catalogue::Catalogue::from_reader(b"{}".as_slice()).unwrap(),
+        ),
+        hostname: "mcp.example.test".into(),
+        enrolment_uri: "https://login.example.test/passkeys/add".into(),
+        proposals: None,
+        verifier: Arc::new(Verifier),
+        audit: audit.clone(),
+        identity: marketplace::auth::AuthSettings {
+            issuer: "https://cognito-idp.eu-north-1.amazonaws.com/eu-north-1_test".into(),
+            client_ids: ["test-client".into()].into(),
+            scope: "https://mcp.example.test/mcp/read".into(),
+            resource: "https://mcp.example.test/mcp".into(),
+        },
+    };
+    let app = marketplace::router(config, tokio_util::sync::CancellationToken::new()).unwrap();
+    let origin = origin();
+    for count in 0..600 {
+        let forwarding = format!("192.0.2.{}, 198.51.100.2", count % 250 + 1);
+        let response = lambda::dispatch(
+            app.clone(),
+            &origin,
+            viewer_event("2001:db8::8", Some(&forwarding)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+    let blocked = lambda::dispatch(app.clone(), &origin, viewer_event("2001:db8::8", None))
+        .await
+        .unwrap();
+    assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(blocked.headers()["retry-after"], "60");
+    let neighbour = lambda::dispatch(
+        app,
+        &origin,
+        viewer_event("203.0.113.9", Some("192.0.2.99, 198.51.100.2")),
+    )
+    .await
+    .unwrap();
+    assert_eq!(neighbour.status(), StatusCode::OK);
+    let events = audit.0.lock().unwrap();
+    assert!(
+        events
+            .iter()
+            .any(|event| event["source_ip"] == "2001:db8::8" && event["http_status"] == 429)
+    );
+    assert!(
+        events
+            .iter()
+            .any(|event| event["source_ip"] == "203.0.113.9" && event["http_status"] == 200)
+    );
+    assert!(events.iter().all(|event| [json!("2001:db8::8"), json!("203.0.113.9")].contains(&event["source_ip"])));
 }
