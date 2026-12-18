@@ -2,6 +2,7 @@
 
 <p>
   <img align="left" hspace="20" src="assets/project-icon.png" width="200" alt="Codex Marketplace icon: the OpenAI knot in an open skill library" />
+  <a href="docs/DEVELOPMENT.md"><img alt="Platform: Linux ARM64 · AWS Lambda" src="https://img.shields.io/badge/linux-ARM64%20%C2%B7%20AWS%20Lambda-lightgrey?logo=linux" /></a>
   <a href="LICENSE"><img alt="Platform licence: Apache 2.0" src="https://img.shields.io/badge/licence-Apache%202.0-blue" /></a>
   <a href="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/validate.yml?query=branch%3Amain"><img alt="Marketplace checks" src="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/validate.yml/badge.svg?branch=main" /></a>
   <a href="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/server.yml?query=branch%3Amain"><img alt="MCP and Terraform" src="https://github.com/stephenlclarke/codex-marketplace/actions/workflows/server.yml/badge.svg?branch=main" /></a>
