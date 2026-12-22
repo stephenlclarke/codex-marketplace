@@ -3,8 +3,8 @@
   "private": true,
   "license": "Apache-2.0",
   "devDependencies": {
-    "@openai/codex": "0.174.0",
-    "markdownlint-cli2": "0.24.2"
+    "@openai/codex": "0.179.0",
+    "markdownlint-cli2": "0.25.0"
   },
   "overrides": {
     "katex": "0.18.2"
